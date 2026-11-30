@@ -17,13 +17,13 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
     beforeOpen: (details) async {
       // dev only
-      if (kDebugMode) {
-        final m = createMigrator();
-        for (final table in allTables.toList().reversed) {
-          await m.deleteTable(table.actualTableName);
-        }
-        await m.createAll();
-      }
+      // if (kDebugMode) {
+      //   final m = createMigrator();
+      //   for (final table in allTables.toList().reversed) {
+      //     await m.deleteTable(table.actualTableName);
+      //   }
+      //   await m.createAll();
+      // }
     },
   );
 }

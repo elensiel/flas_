@@ -16,6 +16,14 @@ class CardRepository {
             ..orderBy([(c) => .desc(c.updatedAt)]))
           .watch();
 
+  Stream<int> watchCardCount(String deckId) {
+    final count = db.cards.id.count();
+    final query = db.selectOnly(db.cards)
+      ..addColumns([count])
+      ..where(db.cards.deckId.equals(deckId) & db.cards.deletedAt.isNull());
+    return query.map((result) => result.read(count)!).watchSingle();
+  }
+
   Future<String> createCard(
     String deckId, {
     required int position,

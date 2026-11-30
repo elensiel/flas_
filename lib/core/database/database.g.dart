@@ -452,7 +452,6 @@ class $CardsTable extends Cards with TableInfo<$CardsTable, Flashcard> {
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
   static const VerificationMeta _termTextMeta = const VerificationMeta(
     'termText',

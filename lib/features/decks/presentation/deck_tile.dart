@@ -1,0 +1,108 @@
+import 'package:flas_/core/database/database.dart';
+import 'package:flas_/core/theme/theme_context.dart';
+import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
+import 'package:flas_/features/decks/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+class DeckTile extends ConsumerWidget {
+  const DeckTile({super.key, required this.deck});
+
+  final Deck deck;
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async =>
+      showAdaptiveDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog.adaptive(
+          title: const Text('Delete deck?'),
+          content: Text(
+            '"${deck.name}" and its cards will be permanently deleted.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(dialogContext).colorScheme.error,
+              ),
+              onPressed: () {
+                final service = ref.read(deckSaveServiceProvider);
+                Navigator.pop(dialogContext);
+                service.delete(deck.id);
+              },
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+
+  void _showActions(BuildContext context, WidgetRef ref) {
+    final colors = Theme.of(context).colorScheme;
+
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            ListTile(
+              leading: Icon(context.icons.playArrow),
+              title: const Text('Study'),
+              onTap: () => Navigator.pop(sheetContext),
+            ),
+            ListTile(
+              leading: Icon(context.icons.edit),
+              title: const Text('Edit'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DeckBuilderPage(deckId: deck.id),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: Icon(context.icons.delete, color: colors.error),
+              title: Text('Delete', style: TextStyle(color: colors.error)),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _confirmDelete(context, ref);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cardCount = ref.watch(cardCountProvider(deck.id)).value ?? 0;
+
+    return Material(
+      clipBehavior: .antiAlias,
+      child: InkWell(
+        onTap: () => _showActions(context, ref),
+        child: Row(
+          children: [
+            Column(
+              crossAxisAlignment: .start,
+              spacing: 4,
+              children: [
+                Text(deck.name, overflow: .ellipsis),
+                Text(deck.description ?? '', maxLines: 2, overflow: .ellipsis),
+              ],
+            ),
+            const Spacer(),
+            Text('$cardCount ${cardCount == 1 ? 'card' : 'cards'}'),
+          ],
+        ),
+      ),
+    );
+  }
+}

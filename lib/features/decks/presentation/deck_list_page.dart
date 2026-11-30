@@ -1,45 +1,71 @@
-import 'package:flas_/core/database/dummy_deck.dart';
+import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/theme_context.dart';
+import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
+import 'package:flas_/features/decks/presentation/deck_tile.dart';
+import 'package:flas_/features/decks/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
-class DeckListPage extends ConsumerStatefulWidget {
+final _logger = Logger('DeckListPage');
+
+class DeckListPage extends ConsumerWidget {
   const DeckListPage({super.key});
 
   @override
-  ConsumerState<ConsumerStatefulWidget> createState() => _DeckListPageState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final decks = ref.watch(decksProvider);
 
-class _DeckListPageState extends ConsumerState<DeckListPage> {
-  int deckCount = 5;
-
-  final dummyDecks = [
-    DummyDeck(title: 'Dummy', subtitle: 'Dummy', cards: 10),
-    DummyDeck(title: 'yea', subtitle: 'no', cards: 5),
-    DummyDeck(title: 'Test', subtitle: 'Test description', cards: 250),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('flas_')),
-      body: SafeArea(
-        child: ListView.separated(
-          padding: .all(16),
-          itemCount: dummyDecks.length,
-          itemBuilder: (_, int i) => _tile(
-            dummyDecks[i].title,
-            dummyDecks[i].subtitle,
-            dummyDecks[i].cards,
+      appBar: AppBar(
+        title: const Text('flas_'),
+        actions: [
+          // todo
+          // IconButton(onPressed: null, icon: Icon(context.icons.search)),
+          IconButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const DeckBuilderPage(deckId: null),
+              ),
+            ),
+            icon: Icon(context.icons.create),
           ),
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-        ),
+        ],
+      ),
+      body: decks.when(
+        data: (data) => data.isEmpty
+            ? Center(
+                child: Column(
+                  mainAxisSize: .min,
+                  spacing: 12,
+                  children: [
+                    Icon(context.icons.style),
+                    Text('No decks yet.'),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const DeckBuilderPage(deckId: null),
+                        ),
+                      ),
+                      label: Text('Create'),
+                      icon: Icon(context.icons.add),
+                    ),
+                  ],
+                ),
+              )
+            : ListView.separated(
+                padding: const .all(screenMargin),
+                itemCount: data.length,
+                itemBuilder: (_, int i) => DeckTile(deck: data[i]),
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+              ),
+        error: (e, st) {
+          _logger.severe('Failed to load decks.', e, st);
+          return Center(child: Text('$e'));
+        },
+        loading: () =>
+            const Center(child: CircularProgressIndicator.adaptive()),
       ),
     );
   }
-
-  Widget _tile(String title, String subtitle, int cardCount) => ListTile(
-    title: Text(title),
-    subtitle: Text(subtitle),
-    trailing: Text('$cardCount'),
-  );
 }

@@ -19,7 +19,7 @@ class Decks extends Table {
 class Cards extends Table {
   TextColumn get id => text()();
   TextColumn get deckId => text().references(Decks, #id, onDelete: .cascade)();
-  IntColumn get position => integer().unique()();
+  IntColumn get position => integer()();
   TextColumn get termText => text().nullable()();
   TextColumn get termImage => text().nullable()();
   TextColumn get definitionText => text().nullable()();
