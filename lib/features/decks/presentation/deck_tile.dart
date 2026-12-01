@@ -2,6 +2,7 @@ import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
 import 'package:flas_/features/decks/providers.dart';
+import 'package:flas_/features/study/presentation/study_session_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,7 +52,15 @@ class DeckTile extends ConsumerWidget {
             ListTile(
               leading: Icon(context.icons.playArrow),
               title: const Text('Study'),
-              onTap: () => Navigator.pop(sheetContext),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => StudySessionPage(deck: deck),
+                  ),
+                );
+              },
             ),
             ListTile(
               leading: Icon(context.icons.edit),
