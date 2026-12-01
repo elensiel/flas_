@@ -41,13 +41,13 @@ class DeckRepository {
       )..where((d) => d.id.equals(id) & d.deletedAt.isNull())).write(
         DecksCompanion(
           name: Value(name),
-          description: Value.absentIfNull(description),
+          description: Value(description),
           updatedAt: Value(_now),
           dirty: const Value(true),
         ),
       );
 
-  Future<void> deleteDeck(String id) async {
+  Future<void> deleteDeck(String id) => db.transaction(() async {
     final now = _now;
 
     await (db.update(db.decks)..where((d) => d.id.equals(id))).write(
@@ -57,7 +57,6 @@ class DeckRepository {
         dirty: const Value(true),
       ),
     );
-
     await (db.update(
       db.cards,
     )..where((c) => c.deckId.equals(id) & c.deletedAt.isNull())).write(
@@ -67,5 +66,5 @@ class DeckRepository {
         dirty: const Value(true),
       ),
     );
-  }
+  });
 }

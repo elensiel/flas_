@@ -13,7 +13,7 @@ class CardRepository {
   Stream<List<Flashcard>> watchCards(String deckId) =>
       (db.select(db.cards)
             ..where((c) => c.deckId.equals(deckId) & c.deletedAt.isNull())
-            ..orderBy([(c) => .desc(c.updatedAt)]))
+            ..orderBy([(c) => .asc(c.position)]))
           .watch();
 
   Stream<int> watchCardCount(String deckId) {
@@ -53,7 +53,7 @@ class CardRepository {
   Future<List<Flashcard>> readCards(String deckId) =>
       (db.select(db.cards)
             ..where((c) => c.deckId.equals(deckId) & c.deletedAt.isNull())
-            ..orderBy([(c) => .asc(c.updatedAt)]))
+            ..orderBy([(c) => .asc(c.position)]))
           .get();
 
   Future<void> updateCard(
@@ -63,39 +63,41 @@ class CardRepository {
     String? termImage,
     String? definitionText,
     String? definitionImage,
-  }) async {
-    (db.update(
-      db.cards,
-    )..where((c) => c.id.equals(id) & c.deletedAt.isNull())).write(
+  }) =>
+      (db.update(
+        db.cards,
+      )..where((c) => c.id.equals(id) & c.deletedAt.isNull())).write(
+        CardsCompanion(
+          position: Value(position),
+          termText: Value(termText),
+          termImage: Value(termImage),
+          definitionText: Value(definitionText),
+          definitionImage: Value(definitionImage),
+          updatedAt: Value(_now),
+          dirty: const Value(true),
+        ),
+      );
+
+  Future<void> deleteCard(String id) async {
+    final now = _now;
+    await (db.update(db.cards)..where((c) => c.id.equals(id))).write(
       CardsCompanion(
-        position: Value(position),
-        termText: Value.absentIfNull(termText),
-        termImage: Value.absentIfNull(termImage),
-        definitionText: Value.absentIfNull(definitionText),
-        definitionImage: Value.absentIfNull(definitionImage),
-        updatedAt: Value(_now),
+        updatedAt: Value(now),
+        deletedAt: Value(now),
         dirty: const Value(true),
       ),
     );
   }
 
-  Future<void> deleteCard(String id) =>
-      (db.update(db.cards)..where((c) => c.id.equals(id))).write(
-        CardsCompanion(
-          updatedAt: Value(_now),
-          deletedAt: Value(_now),
-          dirty: const Value(true),
-        ),
-      );
-
   Future<void> reorderCards(List<Flashcard> ordered) => db.batch((b) {
+    final now = _now;
     for (int i = 0; i < ordered.length; i++) {
       if (ordered[i].position == i) continue;
       b.update(
         db.cards,
         CardsCompanion(
           position: Value(i),
-          updatedAt: Value(_now),
+          updatedAt: Value(now),
           dirty: const Value(true),
         ),
         where: (c) => c.id.equals(ordered[i].id),
