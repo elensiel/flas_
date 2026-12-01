@@ -15,15 +15,16 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    beforeOpen: (details) async {
-      // dev only
-      // if (kDebugMode) {
-      //   final m = createMigrator();
-      //   for (final table in allTables.toList().reversed) {
-      //     await m.deleteTable(table.actualTableName);
-      //   }
-      //   await m.createAll();
-      // }
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (kDebugMode) {
+        final m = createMigrator();
+        for (final table in allTables.toList().reversed) {
+          await m.deleteTable(table.actualTableName);
+        }
+        await m.createAll();
+      }
     },
+    beforeOpen: (details) => customStatement('PRAGMA foreign_keys = ON'),
   );
 }
