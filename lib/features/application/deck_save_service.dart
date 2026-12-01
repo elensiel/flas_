@@ -38,7 +38,7 @@ class DeckSaveService {
       for (int i = 0; i < form.cards.length; i++) {
         final c = form.cards[i];
         if (c.id == null) {
-          cardRepo.createCard(
+          await cardRepo.createCard(
             deckId,
             position: i,
             termText: c.termText,
@@ -47,7 +47,7 @@ class DeckSaveService {
             definitionImage: c.definitionImage,
           );
         } else if (_changed(oldCardsById[c.id], c, i)) {
-          cardRepo.updateCard(
+          await cardRepo.updateCard(
             c.id!,
             position: i,
             termText: c.termText,
@@ -56,6 +56,10 @@ class DeckSaveService {
             definitionImage: c.definitionImage,
           );
         }
+      }
+
+      for (final id in form.removedCardIds) {
+        await cardRepo.deleteCard(id);
       }
     });
   }
