@@ -40,9 +40,13 @@ class CardDraft {
 
   CardData toData() => CardData(
     id: id,
-    termText: termController.text.trim(),
+    termText: termController.text.trim().isNotEmpty
+        ? termController.text.trim()
+        : null,
     termImage: termImage,
-    definitionText: definitionController.text.trim(),
+    definitionText: definitionController.text.trim().isNotEmpty
+        ? definitionController.text.trim()
+        : null,
     definitionImage: definitionImage,
   );
 }

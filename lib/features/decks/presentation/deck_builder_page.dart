@@ -73,7 +73,9 @@ class _DeckBuilderPageState extends ConsumerState<DeckBuilderPage> {
 
   DeckFormData _collect() => DeckFormData(
     name: _nameController.text.trim(),
-    description: _descriptionController.text.trim(),
+    description: _descriptionController.text.trim().isNotEmpty
+        ? _descriptionController.text.trim()
+        : null,
     cards: [for (final c in _cards) c.toData()],
     removedCardIds: _removedCards,
   );
