@@ -1,8 +1,13 @@
 import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/theme_context.dart';
+import 'package:flas_/features/media/provider.dart';
 import 'package:flutter_flip_card/controllers/flip_card_controllers.dart';
 import 'package:flutter_flip_card/flipcard/gesture_flip_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+
+final _logger = Logger('FlashcardView');
 
 class FlashcardView extends ConsumerStatefulWidget {
   const FlashcardView({
@@ -46,6 +51,19 @@ class _FlashcardViewState extends ConsumerState<FlashcardView> {
         child: Column(
           mainAxisSize: .min,
           children: [
+            if (imageHash != null)
+              ref
+                  .watch(mediaFileProvider(imageHash))
+                  .when(
+                    data: (f) => f == null
+                        ? const SizedBox.shrink()
+                        : ClipRRect(child: Image.file(f, fit: .contain)),
+                    error: (e, st) {
+                      _logger.severe('Failed to load image.', e, st);
+                      return Icon(context.icons.brokenImage);
+                    },
+                    loading: () => CircularProgressIndicator.adaptive(),
+                  ),
             if (text?.isNotEmpty == true) Text(text!, textAlign: .justify),
           ],
         ),
