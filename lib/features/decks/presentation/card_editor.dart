@@ -45,7 +45,7 @@ class _CardEditorState extends ConsumerState<CardEditor> {
       case .swap:
         _card.swap();
       case .delete:
-        widget.onDelete;
+        widget.onDelete();
     }
   }
 
