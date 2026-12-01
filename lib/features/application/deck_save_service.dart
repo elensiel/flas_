@@ -3,6 +3,9 @@ import 'package:flas_/features/decks/data/card_repository.dart';
 import 'package:flas_/features/decks/data/deck_repository.dart';
 import 'package:flas_/features/decks/domain/card_data.dart';
 import 'package:flas_/features/decks/domain/deck_form_data.dart';
+import 'package:logging/logging.dart';
+
+final _logger = Logger('DeckSaveService');
 
 class DeckSaveService {
   const DeckSaveService({
@@ -15,83 +18,74 @@ class DeckSaveService {
   final DeckRepository deckRepo;
   final CardRepository cardRepo;
 
-  // ---------------------------------------------------------------------------
-  // Public API
-  // ---------------------------------------------------------------------------
+  Future<void> create(DeckFormData form) async =>
+      await db.transaction(() async {
+        final deckId = await deckRepo.createDeck(form.name, form.description);
+        for (int i = 0; i < form.cards.length; i++) {
+          await _insertCard(deckId, i, form.cards[i]);
+        }
+      });
 
-  Future<void> create(DeckFormData form) async {
-    _validateForm(form);
+  Future<void> update(String deckId, DeckFormData form) async =>
+      await db.transaction(() async {
+        final deck = await deckRepo.readDeck(deckId);
+        if (deck == null) {
+          throw StateError('Deck $deckId does not exist or was deleted.');
+        }
 
-    await db.transaction(() async {
-      await _validateImages(form);
+        final oldCardsById = {
+          for (final c in await cardRepo.readCards(deckId)) c.id: c,
+        };
 
-      final deckId = await deckRepo.createDeck(form.name, form.description);
-      for (int i = 0; i < form.cards.length; i++) {
-        await _insertCard(deckId, i, form.cards[i]);
-      }
-    });
-  }
+        final seen = <String>{};
+        for (final c in form.cards) {
+          final id = c.id;
+          if (id == null) continue;
+          if (!oldCardsById.containsKey(id)) {
+            throw ArgumentError.value(
+              id,
+              'form.cards',
+              'Card does not belong to deck $deckId or was deleted.',
+            );
+          }
+          if (!seen.add(id)) {
+            throw ArgumentError.value(id, 'form.cards', 'Duplicate card id.');
+          }
+        }
 
-  Future<void> update(String deckId, DeckFormData form) async {
-    _validateForm(form);
+        if (deck.name != form.name || deck.description != form.description) {
+          await deckRepo.updateDeck(deckId, form.name, form.description);
+        }
 
-    await db.transaction(() async {
-      final deck = await deckRepo.readDeck(deckId);
-      if (deck == null) {
-        throw StateError('Deck $deckId does not exist or was deleted.');
-      }
-      await _validateImages(form);
+        for (int i = 0; i < form.cards.length; i++) {
+          final c = form.cards[i];
+          if (c.id == null) {
+            await _insertCard(deckId, i, c);
+          } else if (_cardChanged(oldCardsById[c.id]!, c, i)) {
+            await cardRepo.updateCard(
+              c.id!,
+              position: i,
+              termText: c.termText,
+              termImage: c.termImage,
+              definitionText: c.definitionText,
+              definitionImage: c.definitionImage,
+            );
+          }
+        }
 
-      final oldCards = {
-        for (final c in await cardRepo.readCards(deckId)) c.id: c,
-      };
-      _validateCardIds(deckId, form, oldCards);
+        for (final id in form.removedCardIds) {
+          if (!oldCardsById.containsKey(id)) {
+            _logger.warning('Ignoring removal of unknown card $id in $deckId.');
+            continue;
+          }
+          await cardRepo.deleteCard(id);
+        }
+      });
 
-      await _updateDeck(deck, form);
-      await _saveCards(deckId, form, oldCards);
-      await _deleteCards(form.removedCardIds, oldCards);
-    });
-  }
+  Future<void> delete(String deckId) async => await deckRepo.deleteDeck(deckId);
 
-  Future<void> delete(String deckId) => deckRepo.deleteDeck(deckId);
-
-  // ---------------------------------------------------------------------------
-  // Persistence
-  // ---------------------------------------------------------------------------
-
-  Future<void> _updateDeck(Deck deck, DeckFormData form) async {
-    if (deck.name == form.name && deck.description == form.description) return;
-    await deckRepo.updateDeck(deck.id, form.name, form.description);
-  }
-
-  Future<void> _saveCards(
-    String deckId,
-    DeckFormData form,
-    Map<String, Flashcard> oldCards,
-  ) async {
-    for (int i = 0; i < form.cards.length; i++) {
-      final card = form.cards[i];
-      final id = card.id;
-
-      if (id == null) {
-        await _insertCard(deckId, i, card);
-      } else if (_changed(oldCards[id]!, card, i)) {
-        await _updateCard(id, i, card);
-      }
-    }
-  }
-
-  Future<void> _deleteCards(
-    Set<String> ids,
-    Map<String, Flashcard> oldCards,
-  ) async {
-    for (final id in ids.where(oldCards.containsKey)) {
-      await cardRepo.deleteCard(id);
-    }
-  }
-
-  Future<void> _insertCard(String deckId, int position, CardData card) =>
-      cardRepo.createCard(
+  Future<void> _insertCard(String deckId, int position, CardData card) async =>
+      await cardRepo.createCard(
         deckId,
         position: position,
         termText: card.termText,
@@ -100,97 +94,10 @@ class DeckSaveService {
         definitionImage: card.definitionImage,
       );
 
-  Future<void> _updateCard(String id, int position, CardData card) =>
-      cardRepo.updateCard(
-        id,
-        position: position,
-        termText: card.termText,
-        termImage: card.termImage,
-        definitionText: card.definitionText,
-        definitionImage: card.definitionImage,
-      );
-
-  bool _changed(Flashcard old, CardData card, int position) =>
+  bool _cardChanged(Flashcard old, CardData c, int position) =>
       old.position != position ||
-      old.termText != card.termText ||
-      old.termImage != card.termImage ||
-      old.definitionText != card.definitionText ||
-      old.definitionImage != card.definitionImage;
-
-  // ---------------------------------------------------------------------------
-  // Validation
-  // ---------------------------------------------------------------------------
-
-  void _validateForm(DeckFormData form) {
-    if (form.name.trim().isEmpty) {
-      throw ArgumentError.value(
-        form.name,
-        'form.name',
-        'Deck name is required',
-      );
-    }
-
-    for (int i = 0; i < form.cards.length; i++) {
-      final c = form.cards[i];
-      _requireContent(c.termText, c.termImage, 'form.cards[$i].term');
-      _requireContent(
-        c.definitionText,
-        c.definitionImage,
-        'form.cards[$i].definition',
-      );
-    }
-  }
-
-  void _requireContent(String? text, String? image, String name) {
-    final hasContent =
-        (text?.trim().isNotEmpty ?? false) || (image?.isNotEmpty ?? false);
-    if (!hasContent) {
-      throw ArgumentError.value(text, name, 'Add text or an image.');
-    }
-  }
-
-  void _validateCardIds(
-    String deckId,
-    DeckFormData form,
-    Map<String, Flashcard> oldCards,
-  ) {
-    final seen = <String>{};
-
-    for (final card in form.cards) {
-      final id = card.id;
-      if (id == null) continue;
-
-      if (!oldCards.containsKey(id)) {
-        throw ArgumentError.value(
-          id,
-          'form.cards',
-          'Card does not belong to deck $deckId or was deleted.',
-        );
-      }
-      if (!seen.add(id)) {
-        throw ArgumentError.value(id, 'form.cards', 'Duplicate card id.');
-      }
-    }
-  }
-
-  Future<void> _validateImages(DeckFormData form) async {
-    final hashes = {
-      for (final c in form.cards)
-        ...[c.termImage, c.definitionImage].whereType<String>(),
-    };
-    if (hashes.isEmpty) return;
-
-    final rows = await (db.select(
-      db.mediaFiles,
-    )..where((m) => m.hash.isIn(hashes))).get();
-
-    final missing = hashes.difference(rows.map((m) => m.hash).toSet());
-    if (missing.isNotEmpty) {
-      throw ArgumentError.value(
-        missing.first,
-        'form.cards',
-        'Image is not in the media store.',
-      );
-    }
-  }
+      old.termText != c.termText ||
+      old.termImage != c.termImage ||
+      old.definitionText != c.definitionText ||
+      old.definitionImage != c.definitionImage;
 }

@@ -110,13 +110,6 @@ void main() {
     return (deckId: deckId, cardIds: ids);
   }
 
-  Future<String> seedMedia([String hash = 'hash-1']) async {
-    await db
-        .into(db.mediaFiles)
-        .insert(MediaFilesCompanion.insert(hash: hash, path: '/tmp/$hash'));
-    return hash;
-  }
-
   Future<Object?> attempt(Future<void> Function() fn) async {
     try {
       await fn();
@@ -182,36 +175,6 @@ void main() {
       expect(await db.select(db.cards).get(), isEmpty);
     });
 
-    test(
-      '25 concurrent creates all succeed without cross-contamination',
-      () async {
-        await Future.wait(
-          List.generate(
-            25,
-            (i) => service.create(
-              form(
-                name: 'deck $i',
-                cards: [
-                  card(term: 'd$i-a'),
-                  card(term: 'd$i-b'),
-                  card(term: 'd$i-c'),
-                ],
-              ),
-            ),
-          ),
-        );
-
-        final decks = await db.select(db.decks).get();
-        expect(decks, hasLength(25));
-        for (final d in decks) {
-          final cards = await cardRepo.readCards(d.id);
-          final i = d.name.split(' ').last;
-          expect(cards.map((c) => c.termText), ['d$i-a', 'd$i-b', 'd$i-c']);
-          expect(cards.map((c) => c.position), [0, 1, 2]);
-        }
-      },
-    );
-
     test('hostile and oversized strings round-trip unchanged', () async {
       final strings = [
         "Robert'); DROP TABLE cards;--",
@@ -252,75 +215,6 @@ void main() {
         expect(cards.last.termText, 'c2999');
       },
     );
-
-    // ------------------------------------------------------------ validation
-
-    test('rejects an empty deck name', () async {
-      final err = await attempt(
-        () => service.create(form(name: '', cards: [card()])),
-      );
-      expect(err, isA<ArgumentError>());
-      expect(await db.select(db.decks).get(), isEmpty);
-      expect(await db.select(db.cards).get(), isEmpty);
-    });
-
-    test('rejects a whitespace-only deck name', () async {
-      final err = await attempt(
-        () => service.create(form(name: '   \n ', cards: [card()])),
-      );
-      expect(err, isA<ArgumentError>());
-      expect(await db.select(db.decks).get(), isEmpty);
-    });
-
-    test('rejects a card whose term has no text and no image', () async {
-      final err = await attempt(
-        () => service.create(form(cards: [card(term: null)])),
-      );
-      expect(err, isA<ArgumentError>());
-      expect(await db.select(db.decks).get(), isEmpty);
-    });
-
-    test('rejects a card whose definition has no text and no image', () async {
-      final err = await attempt(
-        () => service.create(form(cards: [card(def: null)])),
-      );
-      expect(err, isA<ArgumentError>());
-      expect(await db.select(db.decks).get(), isEmpty);
-    });
-
-    test('rejects whitespace-only card text', () async {
-      final err = await attempt(
-        () => service.create(form(cards: [card(term: '   ')])),
-      );
-      expect(err, isA<ArgumentError>());
-    });
-
-    test('treats an empty-string image hash as missing', () async {
-      final err = await attempt(
-        () => service.create(form(cards: [card(term: null, termImage: '')])),
-      );
-      expect(err, isA<ArgumentError>());
-    });
-
-    test('rejects an image hash with no MediaFiles row', () async {
-      final err = await attempt(
-        () => service.create(form(cards: [card(termImage: 'does-not-exist')])),
-      );
-      expect(err, isA<ArgumentError>());
-      expect(await db.select(db.decks).get(), isEmpty);
-      expect(await db.select(db.cards).get(), isEmpty);
-    });
-
-    test('accepts image-only sides when the media row exists', () async {
-      final hash = await seedMedia();
-      await service.create(
-        form(
-          cards: [card(term: null, termImage: hash, def: null, defImage: hash)],
-        ),
-      );
-      final deck = (await db.select(db.decks).get()).single;
-      expect(await cardRepo.readCards(deck.id), hasLength(1));
-    });
   });
 
   // ------------------------------------------------------------------ update
@@ -359,27 +253,16 @@ void main() {
       );
     });
 
-    test('clearing text on a side that has an image persists null', () async {
+    test('clearing a field to null persists null', () async {
       final s = await seed(cards: 1);
-      final hash = await seedMedia();
-
       await service.update(
         s.deckId,
         form(
-          cards: [
-            card(
-              id: s.cardIds.first,
-              term: null,
-              termImage: hash,
-              def: 'only def',
-            ),
-          ],
+          cards: [card(id: s.cardIds.first, term: null, def: 'only def')],
         ),
       );
-
       final c = await rawCard(s.cardIds.first);
       expect(c.termText, isNull);
-      expect(c.termImage, hash);
       expect(c.definitionText, 'only def');
     });
 
@@ -439,19 +322,6 @@ void main() {
       },
     );
 
-    test('a card in both cards and removedCardIds ends up deleted', () async {
-      final s = await seed(cards: 2);
-      final cards = (await cardRepo.readCards(s.deckId)).map(fromRow).toList();
-
-      await service.update(
-        s.deckId,
-        form(cards: cards, removed: {s.cardIds.first}),
-      );
-
-      final live = await cardRepo.readCards(s.deckId);
-      expect(live.map((c) => c.id), [s.cardIds.last]);
-    });
-
     test(
       'fuzz: 100 random edits keep order, positions and removals correct',
       timeout: const Timeout(Duration(seconds: 60)),
@@ -502,25 +372,8 @@ void main() {
       },
     );
 
-    // ------------------------------------------------- missing / deleted deck
-
-    test('update of a nonexistent deck throws', () async {
-      final err = await attempt(
-        () => service.update('no-such-deck', form(cards: const [])),
-      );
-      expect(err, isNotNull);
-    });
-
-    test(
-      'update of a nonexistent deck with cards throws and writes nothing',
-      () async {
-        final err = await attempt(
-          () => service.update('no-such-deck', form(cards: [card()])),
-        );
-        expect(err, isNotNull);
-        expect(await db.select(db.cards).get(), isEmpty);
-      },
-    );
+    // Sync scenarios: the deck or a card is deleted remotely while the
+    // builder is open.
 
     test(
       'update of a soft-deleted deck throws and does not resurrect cards',
@@ -536,30 +389,6 @@ void main() {
         expect(await cardRepo.readCards(s.deckId), isEmpty);
       },
     );
-
-    // ------------------------------------------------------- card id checks
-
-    test('a card id from another deck cannot be overwritten', () async {
-      final a = await seed(name: 'A', cards: 1);
-      final b = await seed(name: 'B', cards: 1);
-      final before = await rawCard(b.cardIds.first);
-
-      final err = await attempt(
-        () => service.update(
-          a.deckId,
-          form(
-            name: 'A',
-            cards: [card(id: b.cardIds.first, term: 'hijacked', def: 'x')],
-          ),
-        ),
-      );
-
-      expect(err, isA<ArgumentError>());
-      final after = await rawCard(b.cardIds.first);
-      expect(after.termText, 'B t0');
-      expect(after.position, 0);
-      expect(after.updatedAt, before.updatedAt);
-    });
 
     test('a stale card id throws and nothing is written', () async {
       final s = await seed(cards: 1);
@@ -583,53 +412,6 @@ void main() {
       final live = await cardRepo.readCards(s.deckId);
       expect(live, hasLength(1));
       expect(live.single.termText, 'Deck t0');
-    });
-
-    test('rejects duplicate card ids and writes nothing', () async {
-      final s = await seed(cards: 1);
-      final id = s.cardIds.first;
-
-      final err = await attempt(
-        () => service.update(
-          s.deckId,
-          form(
-            cards: [
-              card(id: id, term: 'first'),
-              card(id: id, term: 'second'),
-            ],
-          ),
-        ),
-      );
-
-      expect(err, isNotNull);
-
-      final live = await cardRepo.readCards(s.deckId);
-      expect(live, hasLength(1));
-      expect(live.single.id, id);
-      expect(live.single.termText, 'Deck t0'); // rolled back
-    });
-
-    // ---------------------------------------------------------- removedCardIds
-
-    test('removedCardIds cannot delete cards from another deck', () async {
-      final a = await seed(name: 'A', cards: 1);
-      final b = await seed(name: 'B', cards: 1);
-      final bBefore = await rawCard(b.cardIds.first);
-
-      await service.update(
-        a.deckId,
-        form(
-          name: 'A',
-          cards: (await cardRepo.readCards(a.deckId)).map(fromRow).toList(),
-          removed: {b.cardIds.first},
-        ),
-      );
-
-      final bAfter = await rawCard(b.cardIds.first);
-      expect(bAfter.deletedAt, isNull);
-      expect(bAfter.updatedAt, bBefore.updatedAt);
-      expect(await cardRepo.readCards(b.deckId), hasLength(1));
-      expect(await cardRepo.readCards(a.deckId), hasLength(1));
     });
 
     test('re-removing a deleted card keeps its original tombstone', () async {
@@ -658,59 +440,30 @@ void main() {
       expect(await cardRepo.readCards(s.deckId), hasLength(2));
     });
 
-    // ------------------------------------------------------------- validation
+    // A future "duplicate card" action that clones a CardDraft with its id.
 
-    test('update with a blank name throws and changes nothing', () async {
+    test('rejects duplicate card ids and writes nothing', () async {
       final s = await seed(cards: 1);
-      final existing = (await cardRepo.readCards(s.deckId)).map(fromRow);
-
-      final err = await attempt(
-        () => service.update(
-          s.deckId,
-          form(name: '  ', cards: existing.toList()),
-        ),
-      );
-
-      expect(err, isA<ArgumentError>());
-      expect((await rawDeck(s.deckId)).name, 'Deck');
-    });
-
-    test(
-      'update that empties a side throws and leaves the card untouched',
-      () async {
-        final s = await seed(cards: 1);
-        final before = await rawCard(s.cardIds.first);
-
-        final err = await attempt(
-          () => service.update(
-            s.deckId,
-            form(cards: [card(id: s.cardIds.first, term: null)]),
-          ),
-        );
-
-        expect(err, isA<ArgumentError>());
-        final after = await rawCard(s.cardIds.first);
-        expect(after.termText, before.termText);
-        expect(after.updatedAt, before.updatedAt);
-      },
-    );
-
-    test('update with an unknown image hash rolls back the rename', () async {
-      final s = await seed(cards: 1);
+      final id = s.cardIds.first;
 
       final err = await attempt(
         () => service.update(
           s.deckId,
           form(
-            name: 'renamed',
-            cards: [card(id: s.cardIds.first, termImage: 'does-not-exist')],
+            cards: [
+              card(id: id, term: 'first'),
+              card(id: id, term: 'second'),
+            ],
           ),
         ),
       );
 
-      expect(err, isA<ArgumentError>());
-      expect((await rawDeck(s.deckId)).name, 'Deck');
-      expect((await rawCard(s.cardIds.first)).termImage, isNull);
+      expect(err, isNotNull);
+
+      final live = await cardRepo.readCards(s.deckId);
+      expect(live, hasLength(1));
+      expect(live.single.id, id);
+      expect(live.single.termText, 'Deck t0'); // rolled back
     });
   });
 

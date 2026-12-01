@@ -32,6 +32,7 @@ class DeckListPage extends ConsumerWidget {
           ),
         ],
       ),
+
       body: decks.when(
         data: (data) => data.isEmpty
             ? Center(
