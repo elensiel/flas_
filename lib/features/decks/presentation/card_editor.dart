@@ -2,6 +2,7 @@ import 'package:flas_/core/constants.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/presentation/card_draft.dart';
 import 'package:flas_/features/decks/presentation/clearable_text_field.dart';
+import 'package:flas_/features/media/presentation/image_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +29,16 @@ class _CardEditorState extends ConsumerState<CardEditor> {
   final _definitionKey = GlobalKey<FormFieldState<String>>();
 
   CardDraft get _card => widget.card;
+
+  void _setImage(
+    GlobalKey<FormFieldState<String>> textKey,
+    VoidCallback assign,
+  ) {
+    setState(assign);
+    if (textKey.currentState?.hasError ?? false) {
+      textKey.currentState!.validate();
+    }
+  }
 
   void _onAction(_Action action) {
     switch (action) {
@@ -79,13 +90,21 @@ class _CardEditorState extends ConsumerState<CardEditor> {
         children: [
           _buildSide(
             labelText: 'Term',
+            heroTag: (_card, 'term'),
             fieldKey: _termKey,
             controller: _card.termController,
+            image: () => _card.termImage,
+            onImageChanged: (hash) =>
+                _setImage(_termKey, () => _card.termImage = hash),
           ),
           _buildSide(
             labelText: 'Definition',
+            heroTag: (_card, 'definition'),
             fieldKey: _definitionKey,
             controller: _card.definitionController,
+            image: () => _card.definitionImage,
+            onImageChanged: (hash) =>
+                _setImage(_definitionKey, () => _card.definitionImage = hash),
           ),
         ],
       ),
@@ -93,11 +112,15 @@ class _CardEditorState extends ConsumerState<CardEditor> {
   }
 
   Widget _buildSide({
+    required String labelText,
+    required Object heroTag,
     required GlobalKey<FormFieldState<String>> fieldKey,
     required TextEditingController controller,
-    required String labelText,
+    required String? Function() image,
+    required ValueChanged<String?> onImageChanged,
   }) => Column(
     children: [
+      ImageField(hash: image(), heroTag: heroTag, onChanged: onImageChanged),
       ClearableTextField(
         fieldKey: fieldKey,
         controller: controller,
