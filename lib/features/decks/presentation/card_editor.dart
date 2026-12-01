@@ -30,6 +30,11 @@ class _CardEditorState extends ConsumerState<CardEditor> {
 
   CardDraft get _card => widget.card;
 
+  String? _validateSide(String? text, String? image) {
+    final hasText = text?.trim().isNotEmpty ?? false;
+    return hasText || image != null ? null : 'Add text or an image';
+  }
+
   void _setImage(
     GlobalKey<FormFieldState<String>> textKey,
     VoidCallback assign,
@@ -43,7 +48,7 @@ class _CardEditorState extends ConsumerState<CardEditor> {
   void _onAction(_Action action) {
     switch (action) {
       case .swap:
-        _card.swap();
+        setState(_card.swap);
       case .delete:
         widget.onDelete();
     }
@@ -125,6 +130,7 @@ class _CardEditorState extends ConsumerState<CardEditor> {
         fieldKey: fieldKey,
         controller: controller,
         labelText: labelText,
+        validator: (value) => _validateSide(value, image()),
         minLines: 1,
         maxLines: 5,
         textAlign: .justify,
