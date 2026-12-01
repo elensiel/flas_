@@ -99,13 +99,20 @@ class DeckTile extends ConsumerWidget {
         onTap: () => _showActions(context, ref),
         child: Row(
           children: [
-            Column(
-              crossAxisAlignment: .start,
-              spacing: 4,
-              children: [
-                Text(deck.name, overflow: .ellipsis),
-                Text(deck.description ?? '', maxLines: 2, overflow: .ellipsis),
-              ],
+            // wrapped in Expanded to accommodate the text overflow.
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .start,
+                spacing: 4,
+                children: [
+                  Text(deck.name, overflow: .ellipsis),
+                  Text(
+                    deck.description ?? '',
+                    maxLines: 2,
+                    overflow: .ellipsis,
+                  ),
+                ],
+              ),
             ),
             const Spacer(),
             Text('$cardCount ${cardCount == 1 ? 'card' : 'cards'}'),
