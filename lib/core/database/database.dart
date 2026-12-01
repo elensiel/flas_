@@ -8,7 +8,8 @@ part 'database.g.dart';
 
 @DriftDatabase(tables: [Decks, Cards, MediaFiles, SyncState])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(name: 'flas_'));
+  AppDatabase([QueryExecutor? executor])
+    : super(executor ?? driftDatabase(name: 'flas_'));
 
   @override
   int get schemaVersion => 1;
