@@ -80,7 +80,9 @@ class CardRepository {
 
   Future<void> deleteCard(String id) async {
     final now = _now;
-    await (db.update(db.cards)..where((c) => c.id.equals(id))).write(
+    await (db.update(
+      db.cards,
+    )..where((c) => c.id.equals(id) & c.deletedAt.isNull())).write(
       CardsCompanion(
         updatedAt: Value(now),
         deletedAt: Value(now),

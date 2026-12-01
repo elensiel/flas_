@@ -50,7 +50,9 @@ class DeckRepository {
   Future<void> deleteDeck(String id) => db.transaction(() async {
     final now = _now;
 
-    await (db.update(db.decks)..where((d) => d.id.equals(id))).write(
+    await (db.update(
+      db.decks,
+    )..where((d) => d.id.equals(id) & d.deletedAt.isNull())).write(
       DecksCompanion(
         updatedAt: Value(now),
         deletedAt: Value(now),
