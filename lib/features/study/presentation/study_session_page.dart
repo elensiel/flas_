@@ -43,10 +43,11 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
           // const IconButton(onPressed: null, icon: Icon(Icons.shuffle_rounded)),
         ],
       ),
+
       body: cards.when(
         data: (cards) {
           if (cards.isEmpty) {
-            Center(
+            return Center(
               child: Column(
                 mainAxisSize: .min,
                 spacing: 12,
@@ -80,6 +81,7 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
         loading: () =>
             const Center(child: CircularProgressIndicator.adaptive()),
       ),
+
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const .all(screenMargin),
