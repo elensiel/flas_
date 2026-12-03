@@ -93,7 +93,7 @@ class DeckTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cardCount = ref.watch(cardCountProvider(deck.id)).value ?? 0;
 
-    return Material(
+    return Card(
       clipBehavior: .antiAlias,
       child: InkWell(
         onTap: () => _showActions(context, ref),
