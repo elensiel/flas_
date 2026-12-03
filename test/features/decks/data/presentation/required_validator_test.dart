@@ -1,4 +1,4 @@
-import 'package:flas_/features/decks/presentation/clearable_text_field.dart';
+import 'package:flas_/core/widgets/clearable_text_field.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
