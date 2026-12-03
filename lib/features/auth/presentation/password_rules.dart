@@ -31,39 +31,46 @@ String? validateNewPassword(String? value) =>
     : 'Password does not meet the requirements';
 
 class PasswordRuleTiles extends StatelessWidget {
-  const PasswordRuleTiles({super.key, required this.password});
+  const PasswordRuleTiles({super.key, required this.passwordController});
 
-  final String password;
+  final TextEditingController passwordController;
 
   @override
   Widget build(BuildContext context) {
     final error = Theme.of(context).colorScheme.error;
 
-    return Column(
-      crossAxisAlignment: .start,
-      children: [
-        for (final rule in passwordRules)
-          Builder(
-            builder: (_) {
-              final passed = rule.test(password);
-              final color = passed ? Colors.green : error;
-              return Row(
-                children: [
-                  Icon(
-                    passed ? context.icons.checkCircle : context.icons.cancel,
-                    color: password.isNotEmpty ? color : null,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    rule.label,
-                    style: TextStyle(color: password.isNotEmpty ? color : null),
-                  ),
-                ],
-              );
-            },
-          ),
-      ],
+    return ListenableBuilder(
+      listenable: passwordController,
+      builder: (_, _) => Column(
+        crossAxisAlignment: .start,
+        children: [
+          for (final rule in passwordRules)
+            Builder(
+              builder: (_) {
+                final passed = rule.test(passwordController.text);
+                final color = passed ? Colors.green : error;
+                return Row(
+                  children: [
+                    Icon(
+                      passed ? context.icons.checkCircle : context.icons.cancel,
+                      color: passwordController.text.isNotEmpty ? color : null,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      rule.label,
+                      style: TextStyle(
+                        color: passwordController.text.isNotEmpty
+                            ? color
+                            : null,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
     );
   }
 }

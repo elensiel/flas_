@@ -85,6 +85,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(authNotifierProvider, (_, session) {
+      if (session != null) Navigator.of(context).popUntil((r) => r.isFirst);
+    });
+
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
@@ -138,7 +142,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
               maxLength,
             }) => null,
           ),
-          if (_isRegister)
+          if (_isRegister) ...[
+            PasswordRuleTiles(passwordController: _passwordController),
             ClearableTextField(
               controller: _confirmPasswordController,
               labelText: 'Confirm Password',
@@ -153,6 +158,12 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                     : AutofillHints.password),
               ],
               obscureText: true,
+            ),
+          ],
+          if (_errorMessage != null)
+            Text(
+              '$_errorMessage',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],
       ),
