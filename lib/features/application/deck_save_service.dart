@@ -37,6 +37,8 @@ class DeckSaveService {
           for (final c in await cardRepo.readCards(deckId)) c.id: c,
         };
 
+        // Existing cards must belong to this deck and appear only once.
+        // A null id marks a new card.
         final seen = <String>{};
         for (final c in form.cards) {
           final id = c.id;
@@ -53,6 +55,8 @@ class DeckSaveService {
           }
         }
 
+        // Writes are skipped when nothing changed so updatedAt and the dirty
+        // flag are not bumped needlessly.
         if (deck.name != form.name || deck.description != form.description) {
           await deckRepo.updateDeck(deckId, form.name, form.description);
         }
@@ -73,6 +77,9 @@ class DeckSaveService {
           }
         }
 
+        // Unlike form.cards, unknown removal ids are skipped instead of
+        // rejected, so a stale or repeated removal cannot fail the whole save
+        // or touch a card from another deck.
         for (final id in form.removedCardIds) {
           if (!oldCardsById.containsKey(id)) {
             _logger.warning('Ignoring removal of unknown card $id in $deckId.');

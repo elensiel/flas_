@@ -1,9 +1,11 @@
 import 'package:flas_/app.dart';
+import 'package:flas_/core/constants.dart';
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/database/provider.dart';
 import 'package:flas_/core/logging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -11,6 +13,10 @@ void main() async {
   final db = AppDatabase();
 
   initLogging();
+  await Supabase.initialize(
+    url: supabaseUrl,
+    publishableKey: supabasePublishableKey,
+  );
 
   runApp(
     ProviderScope(

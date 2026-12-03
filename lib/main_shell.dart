@@ -1,4 +1,5 @@
 import 'package:flas_/features/decks/presentation/deck_list_page.dart';
+import 'package:flas_/features/settings/presentation/menu_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MainShell extends StatefulWidget {
@@ -16,7 +17,7 @@ class _MainShellState extends State<MainShell> {
     return Scaffold(
       body: IndexedStack(
         index: currentPageIndex,
-        children: [DeckListPage(), Scaffold()],
+        children: [DeckListPage(), MenuPage()],
       ),
 
       bottomNavigationBar: NavigationBar(
