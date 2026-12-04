@@ -1,18 +1,41 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+final authServiceProvider = Provider(
+  (ref) => AuthService(Supabase.instance.client.auth),
+);
+
 class AuthService {
-  SupabaseClient get client => Supabase.instance.client;
-  GoTrueClient get auth => client.auth;
+  AuthService(this._auth);
+
+  final GoTrueClient _auth;
+
+  Session? get currentSession => _auth.currentSession;
+  Stream<Session?> get sessionChanges =>
+      _auth.onAuthStateChange.map((s) => s.session);
 
   Future<bool> register(String email, String password) async {
-    final res = await auth.signUp(email: email.trim(), password: password);
+    final res = await _auth.signUp(email: email.trim(), password: password);
     return res.session != null;
   }
 
   Future<void> signIn(String email, String password) async =>
-      await auth.signInWithPassword(email: email.trim(), password: password);
+      await _auth.signInWithPassword(email: email.trim(), password: password);
 
-  Future<void> signOut() async => await auth.signOut();
+  Future<void> signOut() async => await _auth.signOut();
 
-  String? getCurrentUserEmail() => auth.currentSession?.user.email;
+  Future<void> verifyPassword(String password) async {
+    final email = _auth.currentUser?.email;
+    if (email == null) throw AuthException('Not signed in');
+    await _auth.signInWithPassword(email: email, password: password);
+  }
+
+  // Returns `true` if the new address must be confirmed before it applies.
+  Future<bool> changeEmail(String newEmail) async {
+    final res = await _auth.updateUser(UserAttributes(email: newEmail.trim()));
+    return res.user?.newEmail != null;
+  }
+
+  Future<void> changePassword(String newPassword) async =>
+      await _auth.updateUser(UserAttributes(password: newPassword));
 }

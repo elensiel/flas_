@@ -28,6 +28,8 @@ class AppIcons extends ThemeExtension<AppIcons> {
     required this.email,
     required this.password,
     required this.logout,
+    required this.visibility,
+    required this.visibilityOff,
   });
 
   final IconData add,
@@ -55,7 +57,9 @@ class AppIcons extends ThemeExtension<AppIcons> {
       save,
       search,
       style,
-      swapVert;
+      swapVert,
+      visibility,
+      visibilityOff;
 
   static const rounded = AppIcons(
     add: Icons.add_rounded,
@@ -84,6 +88,8 @@ class AppIcons extends ThemeExtension<AppIcons> {
     search: Icons.search_rounded,
     style: Icons.style_rounded,
     swapVert: Icons.swap_vert_rounded,
+    visibility: Icons.visibility_rounded,
+    visibilityOff: Icons.visibility_off_rounded,
   );
 
   @override

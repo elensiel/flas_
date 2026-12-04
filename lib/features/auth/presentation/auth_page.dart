@@ -1,7 +1,9 @@
 import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/validators.dart';
+import 'package:flas_/core/widgets/password_field.dart';
+import 'package:flas_/features/auth/data/auth_notifier.dart';
+import 'package:flas_/features/auth/data/auth_service.dart';
 import 'package:flas_/features/auth/presentation/password_rules.dart';
-import 'package:flas_/features/auth/providers.dart';
-import 'package:flas_/core/widgets/clearable_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -21,22 +23,22 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   final _confirmPasswordController = TextEditingController();
 
   bool _isRegister = false;
-  bool _busy = false;
+  bool _loading = false;
   String? _errorMessage;
 
   @override
   void dispose() {
     _emailController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
+    // controllers for passwords are disposed
+    // inside PasswordField
     super.dispose();
   }
 
   void _submit() async {
-    if (_busy || !_formKey.currentState!.validate()) return;
+    if (_loading || !_formKey.currentState!.validate()) return;
 
     setState(() {
-      _busy = true;
+      _loading = true;
       _errorMessage = null;
     });
 
@@ -61,7 +63,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
             .showSnackBar(SnackBar(content: Text('$e'), behavior: .floating));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -110,54 +112,38 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
-          ClearableTextField(
+          TextFormField(
             controller: _emailController,
-            labelText: 'Email',
-            validator: (value) => (value?.isEmpty == true)
-                ? 'Required'
-                : RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                      .hasMatch((value ?? '').trim())
-                ? null
-                : 'Invalid email',
+            decoration: const InputDecoration(labelText: 'Email'),
+            validator: validateEmail,
             autovalidateMode: .onUserInteraction,
             keyboardType: .emailAddress,
-            autofillHints: [AutofillHints.email],
+            autofillHints: const [AutofillHints.email],
           ),
-          ClearableTextField(
+          PasswordField(
             controller: _passwordController,
-            labelText: 'Password',
             validator: validateNewPassword,
-            autovalidateMode: .onUserInteraction,
             autofillHints: [
               (_isRegister
                   ? AutofillHints.newPassword
                   : AutofillHints.password),
             ],
-            obscureText: true,
-            maxLength: 72,
-            buildCounter: (
-              _, {
-              required currentLength,
-              required isFocused,
-              maxLength,
-            }) => null,
           ),
           if (_isRegister) ...[
             PasswordRuleTiles(passwordController: _passwordController),
-            ClearableTextField(
+            PasswordField(
+              key: _confirmPasswordKey,
               controller: _confirmPasswordController,
-              labelText: 'Confirm Password',
-              fieldKey: _confirmPasswordKey,
+              labelText: 'Confirm password',
               validator: (value) => value == _passwordController.text
                   ? null
                   : 'Passwords do not match',
-              autovalidateMode: .onUserInteraction,
               autofillHints: [
                 (_isRegister
                     ? AutofillHints.newPassword
                     : AutofillHints.password),
               ],
-              obscureText: true,
+              onFieldSubmitted: (_) => _loading ? null : _submit(),
             ),
           ],
           if (_errorMessage != null)
@@ -174,8 +160,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     crossAxisAlignment: .stretch,
     children: [
       FilledButton(
-        onPressed: _submit,
-        child: _busy
+        onPressed: _loading ? null : _submit,
+        child: _loading
             ? const SizedBox(child: CircularProgressIndicator.adaptive())
             : Text(_isRegister ? 'Register' : 'Sign in'),
       ),
