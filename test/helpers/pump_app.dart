@@ -71,7 +71,12 @@ Future<void> pumpApp(
 /// Flutter fails the test if timers are still pending when it finishes.
 Future<void> disposeApp(WidgetTester tester, [AppDatabase? db]) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  if (db != null) await tester.runAsync(db.close);
+  // Drift removes a cancelled stream on a zero-length timer created in fake
+  // time, so pump once more to let it fire before the database closes.
+  await tester.pump(const Duration(milliseconds: 100));
+  if (db != null) {
+    await tester.runAsync(() => db.close().timeout(const Duration(seconds: 5)));
+  }
 }
 
 /// A `testWidgets` that creates an in-memory database, passes it to [body],
@@ -128,9 +133,19 @@ Future<void> pumpUntilFound(
 
 extension RealAsyncTester on WidgetTester {
   /// Runs [action] in real time. `testWidgets` uses fake time, so database
-  /// and file work has to go through this.
-  Future<T> runReal<T>(Future<T> Function() action) async =>
-      (await runAsync<T>(action)) as T;
+  /// and file work has to go through this. Fails instead of hanging.
+  Future<T> runReal<T>(
+    Future<T> Function() action, {
+    Duration timeout = const Duration(seconds: 10),
+  }) async => (await runAsync<T>(() => action().timeout(timeout))) as T;
+
+  /// `pumpAndSettle` that gives up after 5 seconds of fake time instead of 10
+  /// minutes.
+  Future<void> settleFast() => pumpAndSettle(
+    const Duration(milliseconds: 100),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 5),
+  );
 }
 
 class _PushedHome extends StatefulWidget {
