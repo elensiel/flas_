@@ -1,8 +1,7 @@
 import 'package:flas_/core/constants.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/media/provider.dart';
-import 'package:flutter_flip_card/controllers/flip_card_controllers.dart';
-import 'package:flutter_flip_card/flipcard/gesture_flip_card.dart';
+import 'package:flutter_flip_card/flutter_flip_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,17 +24,16 @@ class FlashcardView extends ConsumerStatefulWidget {
 }
 
 class _FlashcardViewState extends ConsumerState<FlashcardView> {
-  final _gestureController = GestureFlipCardController();
+  final _gestureController = FlipCardController();
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const .all(screenMargin),
       child: GestureDetector(
-        onTap: _gestureController.flipcard,
+        onTap: _gestureController.flip,
         child: GestureFlipCard(
           controller: _gestureController,
-          enableController: true,
           frontWidget: _side(widget.termImage, widget.termText),
           backWidget: _side(widget.definitionImage, widget.definitionText),
         ),
