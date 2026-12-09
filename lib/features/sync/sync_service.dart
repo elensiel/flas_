@@ -1,17 +1,53 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:flas_/core/database/database.dart';
+import 'package:flas_/features/media/data/media_store.dart';
+import 'package:logging/logging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+final _logger = Logger('SyncService');
+
 class SyncService {
-  SyncService({required this.db, required this.client});
+  SyncService({required this.db, required this.client, required this.media});
 
   final AppDatabase db;
   final SupabaseClient client;
+  final MediaStore media;
+
+  Future<void>? _current;
+  bool _queued = false;
 
   Future<void> sync() async {
-    if (client.auth.currentUser == null) return;
-    await _push();
-    await _pull();
+    if (client.auth.currentUser == null) return Future.value();
+
+    final running = _current;
+    if (running != null) {
+      _queued = true;
+      return running;
+    }
+
+    final run = _drain().whenComplete(() => _current = null);
+    _current = run;
+    return run;
+  }
+
+  Future<void> trigger() async {
+    try {
+      await sync();
+    } catch (e, st) {
+      _logger.warning('Background sync failed.', e, st);
+    }
+  }
+
+  Future<void> _drain() async {
+    do {
+      _queued = false;
+      await _uploadMedia();
+      await _push();
+      await _pull();
+      await _downloadMedia();
+    } while (_queued);
   }
 
   Future<void> _push() async {
@@ -156,4 +192,43 @@ class SyncService {
       .insertOnConflictUpdate(
         SyncStateCompanion.insert(key: 'cursor', value: value),
       );
+
+  Future<void> _uploadMedia() async {
+    final userId = client.auth.currentUser!.id;
+
+    for (final m in await media.pendingUploads()) {
+      final file = File(m.path);
+      if (!await file.exists()) continue;
+
+      await client.storage
+          .from('media')
+          .upload(
+            '$userId/${m.hash}',
+            file,
+            fileOptions: const FileOptions(upsert: true),
+          );
+      await media.markUploaded(m.hash);
+    }
+  }
+
+  Future<void> _downloadMedia() async {
+    final userId = client.auth.currentUser!.id;
+
+    final cards = await (db.select(
+      db.cards,
+    )..where((c) => c.deletedAt.isNull())).get();
+
+    final hashes = {
+      for (final c in cards) ...[c.termImage, c.definitionImage],
+    }..remove(null);
+
+    for (final hash in hashes) {
+      if (await media.file(hash!) != null) return;
+
+      final bytes = await client.storage
+          .from('media')
+          .download('$userId/$hash');
+      await media.saveBytes(hash, bytes);
+    }
+  }
 }
