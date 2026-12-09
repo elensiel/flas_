@@ -54,24 +54,31 @@ class _DeckListPageState extends ConsumerState<DeckListPage> {
         onRefresh: () => _refresh(context),
         child: decks.when(
           data: (data) => data.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: .min,
-                    spacing: 12,
-                    children: [
-                      Icon(context.icons.style),
-                      const Text('No decks yet.'),
-                      FilledButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const DeckBuilderPage(deckId: null),
-                          ),
+              ? CustomScrollView(
+                  slivers: [
+                    SliverFillRemaining(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: .min,
+                          spacing: 12,
+                          children: [
+                            Icon(context.icons.style),
+                            const Text('No decks yet.'),
+                            FilledButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const DeckBuilderPage(deckId: null),
+                                ),
+                              ),
+                              label: const Text('Create'),
+                              icon: Icon(context.icons.add),
+                            ),
+                          ],
                         ),
-                        label: const Text('Create'),
-                        icon: Icon(context.icons.add),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 )
               : ListView.separated(
                   physics: const AlwaysScrollableScrollPhysics(),
