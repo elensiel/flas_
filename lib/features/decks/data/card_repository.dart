@@ -90,20 +90,4 @@ class CardRepository {
       ),
     );
   }
-
-  Future<void> reorderCards(List<Flashcard> ordered) => db.batch((b) {
-    final now = _now;
-    for (int i = 0; i < ordered.length; i++) {
-      if (ordered[i].position == i) continue;
-      b.update(
-        db.cards,
-        CardsCompanion(
-          position: Value(i),
-          updatedAt: Value(now),
-          dirty: const Value(true),
-        ),
-        where: (c) => c.id.equals(ordered[i].id),
-      );
-    }
-  });
 }
