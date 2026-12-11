@@ -51,6 +51,7 @@ class _VerifyPasswordDialogGateState
           const Text('Enter your password to confirm it is you.'),
           PasswordField(
             controller: _controller,
+            validator: (value) => value!.isEmpty ? 'Required' : null,
             onFieldSubmitted: (_) => _loading ? null : _submit(),
           ),
           if (_errorMessage != null)
@@ -63,14 +64,11 @@ class _VerifyPasswordDialogGateState
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text('Cancel'),
+          child: const Text('Cancel'),
         ),
         TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
-          ),
           onPressed: _loading ? null : _submit,
-          child: Text('Delete'),
+          child: const Text('Confirm'),
         ),
       ],
     );
