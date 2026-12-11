@@ -1,6 +1,6 @@
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/database/provider.dart';
-import 'package:flas_/features/application/deck_save_service.dart';
+import 'package:flas_/features/decks/application/deck_save_service.dart';
 import 'package:flas_/features/decks/data/card_repository.dart';
 import 'package:flas_/features/decks/data/deck_repository.dart';
 import 'package:flas_/features/sync/providers.dart';
