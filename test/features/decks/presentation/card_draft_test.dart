@@ -3,6 +3,8 @@ import 'package:flas_/features/decks/presentation/card_draft.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  // Builds the drift row the way it comes back from the database when the
+  // user opens an existing deck for editing.
   Flashcard row({
     String id = 'card-1',
     String? termText = 'term',
@@ -22,8 +24,8 @@ void main() {
     dirty: false,
   );
 
-  group('constructor', () {
-    test('puts the given text into the controllers', () {
+  group('a newly added card', () {
+    test('shows the given text in the term and definition fields', () {
       final draft = CardDraft(termText: 'term', definitionText: 'definition');
       addTearDown(draft.dispose);
 
@@ -31,26 +33,20 @@ void main() {
       expect(draft.definitionController.text, 'definition');
     });
 
-    test('null text gives empty controllers', () {
+    test('shows empty fields and no images when nothing was given', () {
       final draft = CardDraft();
       addTearDown(draft.dispose);
 
       expect(draft.termController.text, isEmpty);
       expect(draft.definitionController.text, isEmpty);
-    });
-
-    test('a new draft has no id and no images', () {
-      final draft = CardDraft();
-      addTearDown(draft.dispose);
-
       expect(draft.id, isNull);
       expect(draft.termImage, isNull);
       expect(draft.definitionImage, isNull);
     });
   });
 
-  group('swap', () {
-    test('swaps text and images between sides', () {
+  group('swap (the Swap action in the card editor menu)', () {
+    test('moves the term and its image to the definition side and back', () {
       final draft = CardDraft(
         termText: 'term',
         definitionText: 'definition',
@@ -65,27 +61,33 @@ void main() {
       expect(draft.definitionController.text, 'term');
       expect(draft.termImage, 'definition-hash');
       expect(draft.definitionImage, 'term-hash');
-    });
 
-    test('swapping twice restores the original card', () {
-      final draft = CardDraft(
-        termText: 'term',
-        definitionText: 'definition',
-        termImage: 'term-hash',
-      );
-      addTearDown(draft.dispose);
-
-      draft
-        ..swap()
-        ..swap();
+      draft.swap();
 
       expect(draft.termController.text, 'term');
       expect(draft.definitionController.text, 'definition');
       expect(draft.termImage, 'term-hash');
-      expect(draft.definitionImage, isNull);
+      expect(draft.definitionImage, 'definition-hash');
     });
 
-    test('moves a one-sided card to the other side', () {
+    test('keeps an image picked after editing when the card is saved', () {
+      final draft = CardDraft(termText: 'term', definitionText: 'definition');
+      addTearDown(draft.dispose);
+
+      // User picks an image for the term, then swaps the sides.
+      draft.termImage = 'picked-hash';
+      draft.swap();
+
+      // What the save service receives must have the image on the
+      // definition side, matching the swapped text.
+      final data = draft.toData();
+      expect(data.termText, 'definition');
+      expect(data.termImage, isNull);
+      expect(data.definitionText, 'term');
+      expect(data.definitionImage, 'picked-hash');
+    });
+
+    test('moves a one-sided card fully to the other side', () {
       final draft = CardDraft(termText: 'only term', definitionImage: 'hash');
       addTearDown(draft.dispose);
 
@@ -97,17 +99,17 @@ void main() {
       expect(draft.definitionImage, isNull);
     });
 
-    test('keeps the id', () {
-      final draft = CardDraft(id: 'card-1', termText: 'a', definitionText: 'b');
+    test('does not touch the card id', () {
+      final draft = CardDraft.fromDb(row(id: 'card-9'));
       addTearDown(draft.dispose);
 
       draft.swap();
 
-      expect(draft.id, 'card-1');
+      expect(draft.id, 'card-9');
     });
 
-    test('notifies controller listeners so the clear button can update', () {
-      final draft = CardDraft(termText: 'a');
+    test('notifies the fields so the clear buttons update', () {
+      final draft = CardDraft(termText: 'a', definitionText: 'b');
       addTearDown(draft.dispose);
 
       var termNotified = 0;
@@ -122,134 +124,115 @@ void main() {
     });
   });
 
-  group('toData', () {
-    test('trims surrounding whitespace from text', () {
-      final draft = CardDraft(
-        termText: '  term \n',
-        definitionText: '\tdefinition  ',
-      );
-      addTearDown(draft.dispose);
-
-      final data = draft.toData();
-
-      expect(data.termText, 'term');
-      expect(data.definitionText, 'definition');
-    });
-
-    test('blank text becomes null', () {
-      for (final blank in ['', '   ', '\n\t', '\u00A0 \u3000']) {
-        final draft = CardDraft(termText: blank, definitionText: blank);
+  group(
+    'toData (what gets handed to the save when the user saves the deck)',
+    () {
+      test('keeps the text the user typed, including inner whitespace', () {
+        final draft = CardDraft(termText: 'two  words\nsecond line');
         addTearDown(draft.dispose);
 
-        final data = draft.toData();
+        expect(draft.toData().termText, 'two  words\nsecond line');
+      });
 
-        expect(data.termText, isNull, reason: 'term: ${blank.codeUnits}');
-        expect(
-          data.definitionText,
-          isNull,
-          reason: 'definition: ${blank.codeUnits}',
+      test('trims surrounding whitespace from both sides', () {
+        final draft = CardDraft(
+          termText: '  term \n',
+          definitionText: '\tdefinition  ',
         );
-      }
-    });
-
-    test('keeps whitespace inside the text', () {
-      final draft = CardDraft(termText: 'two  words\nsecond line');
-      addTearDown(draft.dispose);
-
-      expect(draft.toData().termText, 'two  words\nsecond line');
-    });
-
-    test('passes the id and images through', () {
-      final draft = CardDraft(
-        id: 'card-1',
-        termText: 'a',
-        definitionText: 'b',
-        termImage: 'term-hash',
-        definitionImage: 'definition-hash',
-      );
-      addTearDown(draft.dispose);
-
-      final data = draft.toData();
-
-      expect(data.id, 'card-1');
-      expect(data.termImage, 'term-hash');
-      expect(data.definitionImage, 'definition-hash');
-    });
-
-    test('a new draft produces data with a null id', () {
-      final draft = CardDraft(termText: 'a', definitionText: 'b');
-      addTearDown(draft.dispose);
-
-      expect(draft.toData().id, isNull);
-    });
-
-    test('an image-only side has null text and keeps the image', () {
-      final draft = CardDraft(termImage: 'hash', definitionText: 'definition');
-      addTearDown(draft.dispose);
-
-      final data = draft.toData();
-
-      expect(data.termText, isNull);
-      expect(data.termImage, 'hash');
-    });
-
-    test('reflects edits made after construction', () {
-      final draft = CardDraft(termText: 'old');
-      addTearDown(draft.dispose);
-
-      draft.termController.text = 'typed by the user';
-      draft.definitionController.text = 'also typed';
-      draft.termImage = 'picked-later';
-      draft.definitionImage = 'also-picked';
-
-      final data = draft.toData();
-      expect(data.termText, 'typed by the user');
-      expect(data.definitionText, 'also typed');
-      expect(data.termImage, 'picked-later');
-      expect(data.definitionImage, 'also-picked');
-    });
-
-    test('reflects an image being removed', () {
-      final draft = CardDraft(termText: 'a', termImage: 'hash');
-      addTearDown(draft.dispose);
-
-      draft.termImage = null;
-
-      expect(draft.toData().termImage, isNull);
-    });
-
-    test('does not modify the controllers', () {
-      final draft = CardDraft(termText: '  padded  ', definitionText: ' ');
-      addTearDown(draft.dispose);
-
-      draft.toData();
-
-      expect(draft.termController.text, '  padded  ');
-      expect(draft.definitionController.text, ' ');
-    });
-
-    test('preserves emoji, right-to-left text and markup-like input', () {
-      final strings = [
-        '\u{1F600}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',
-        '\u202Eright-to-left override',
-        "Robert'); DROP TABLE cards;--",
-        '<b>bold</b> & "quotes"',
-      ];
-
-      for (final s in strings) {
-        final draft = CardDraft(termText: s, definitionText: s);
         addTearDown(draft.dispose);
 
         final data = draft.toData();
 
-        expect(data.termText, s);
-        expect(data.definitionText, s);
-      }
-    });
-  });
+        expect(data.termText, 'term');
+        expect(data.definitionText, 'definition');
+        // Trimming must not feed back into the fields the user sees.
+        expect(draft.termController.text, '  term \n');
+        expect(draft.definitionController.text, '\tdefinition  ');
+      });
 
-  group('fromDb', () {
-    test('maps every field', () {
+      test(
+        'turns a side with only whitespace into an image/text-less side',
+        () {
+          for (final blank in ['', '   ', '\n\t', ' 　']) {
+            final draft = CardDraft(termText: blank, definitionText: blank);
+            addTearDown(draft.dispose);
+
+            final data = draft.toData();
+
+            expect(data.termText, isNull, reason: 'term: ${blank.codeUnits}');
+            expect(
+              data.definitionText,
+              isNull,
+              reason: 'definition: ${blank.codeUnits}',
+            );
+          }
+        },
+      );
+
+      test('keeps an image-only side as text null with the image intact', () {
+        final draft = CardDraft(
+          termImage: 'hash',
+          definitionText: 'definition',
+        );
+        addTearDown(draft.dispose);
+
+        final data = draft.toData();
+
+        expect(data.termText, isNull);
+        expect(data.termImage, 'hash');
+      });
+
+      test(
+        'picks up edits and image changes made after the card was opened',
+        () {
+          final draft = CardDraft.fromDb(row(termText: 'old'));
+          addTearDown(draft.dispose);
+
+          draft.termController.text = 'typed by the user';
+          draft.definitionController.text = 'also typed';
+          draft.termImage = 'picked-later';
+          draft.definitionImage = null;
+
+          final data = draft.toData();
+
+          expect(data.id, 'card-1');
+          expect(data.termText, 'typed by the user');
+          expect(data.definitionText, 'also typed');
+          expect(data.termImage, 'picked-later');
+          expect(data.definitionImage, isNull);
+        },
+      );
+
+      test('passes emoji, rtl and markup-like text through untouched', () {
+        final strings = [
+          '\u{1F600}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',
+          '\u202Eright-to-left override',
+          "Robert'); DROP TABLE cards;--",
+          '<b>bold</b> & "quotes"',
+        ];
+
+        for (final s in strings) {
+          final draft = CardDraft(termText: s, definitionText: s);
+          addTearDown(draft.dispose);
+
+          final data = draft.toData();
+
+          expect(data.termText, s);
+          expect(data.definitionText, s);
+        }
+      });
+
+      test('a card that was never saved yet has a null id', () {
+        final draft = CardDraft(termText: 'a', definitionText: 'b');
+        addTearDown(draft.dispose);
+
+        expect(draft.toData().id, isNull);
+      });
+    },
+  );
+
+  group('fromDb (opening an existing card for editing)', () {
+    test('fills every field from the stored card', () {
       final draft = CardDraft.fromDb(
         row(
           id: 'card-9',
@@ -268,7 +251,7 @@ void main() {
       expect(draft.definitionImage, 'definition-hash');
     });
 
-    test('null columns give empty controllers and null images', () {
+    test('shows empty fields for cards with null columns', () {
       final draft = CardDraft.fromDb(row(termText: null, definitionText: null));
       addTearDown(draft.dispose);
 
@@ -278,7 +261,7 @@ void main() {
       expect(draft.definitionImage, isNull);
     });
 
-    test('toData of an unedited draft matches the stored card', () {
+    test('saving an unedited card writes back exactly what was stored', () {
       final stored = row(
         termText: 'term',
         termImage: 'term-hash',
@@ -298,8 +281,8 @@ void main() {
     });
   });
 
-  group('dispose', () {
-    test('disposes both controllers', () {
+  group('dispose (deleting the card from the deck)', () {
+    test('disposes both field controllers', () {
       final draft = CardDraft(termText: 'a', definitionText: 'b');
 
       draft.dispose();
