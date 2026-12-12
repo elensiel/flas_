@@ -483,7 +483,7 @@ void main() {
 
       await service.trigger();
 
-      expect(count('pull'), 1);
+      verify(() => remote.pull(any<String?>())).called(1);
     });
   });
 }

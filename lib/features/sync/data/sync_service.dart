@@ -81,7 +81,11 @@ class SyncService {
     for (final hash in await local.liveImageHashes()) {
       if (await media.file(hash) != null) continue;
 
-      await media.saveBytes(hash, await remote.downloadImage(hash));
+      try {
+        await media.saveBytes(hash, await remote.downloadImage(hash));
+      } catch (e, st) {
+        _logger.warning('Image $hash failed to download.', e, st);
+      }
     }
   }
 }

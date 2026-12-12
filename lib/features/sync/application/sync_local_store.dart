@@ -70,7 +70,7 @@ class SyncLocalStore {
     )..where((d) => d.id.equals(remote.id))).getSingleOrNull();
     if (local != null && local.dirty) return;
 
-    await db.into(db.decks).insertOnConflictUpdate(remote);
+    await db.into(db.decks).insertOnConflictUpdate(remote.toCompanion(false));
   }
 
   Future<void> _applyCard(Flashcard remote) async {
@@ -79,7 +79,7 @@ class SyncLocalStore {
     )..where((c) => c.id.equals(remote.id))).getSingleOrNull();
     if (local != null && local.dirty) return;
 
-    await db.into(db.cards).insertOnConflictUpdate(remote);
+    await db.into(db.cards).insertOnConflictUpdate(remote.toCompanion(false));
   }
 
   Future<void> _writeCursor(String value) => db
