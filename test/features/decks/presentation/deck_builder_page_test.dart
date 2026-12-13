@@ -9,7 +9,7 @@ import 'package:flas_/features/decks/data/deck_repository.dart';
 import 'package:flas_/features/decks/domain/deck_form_data.dart';
 import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
 import 'package:flas_/features/decks/providers.dart';
-import 'package:flas_/features/sync/data/sync_service.dart';
+import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';

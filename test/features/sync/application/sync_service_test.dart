@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/features/media/data/media_store.dart';
-import 'package:flas_/features/sync/application/sync_local_store.dart';
-import 'package:flas_/features/sync/application/sync_remote.dart';
-import 'package:flas_/features/sync/data/sync_service.dart';
+import 'package:flas_/features/sync/data/pull_pager.dart';
+import 'package:flas_/features/sync/data/sync_local_store.dart';
+import 'package:flas_/features/sync/data/sync_media_remote.dart';
+import 'package:flas_/features/sync/data/sync_remote.dart';
+import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
@@ -16,10 +18,13 @@ class MockRemote extends Mock implements SyncRemote {}
 
 class MockMedia extends Mock implements MediaStore {}
 
+class MockMediaRemote extends Mock implements SyncMediaRemote {}
+
 void main() {
   late MockLocal local;
   late MockRemote remote;
   late MockMedia media;
+  late MockMediaRemote mediaRemote;
   late SyncService service;
   late Directory tmp;
 
@@ -84,7 +89,13 @@ void main() {
     local = MockLocal();
     remote = MockRemote();
     media = MockMedia();
-    service = SyncService(local: local, remote: remote, media: media);
+    mediaRemote = MockMediaRemote();
+    service = SyncService(
+      local: local,
+      remote: remote,
+      media: media,
+      mediaRemote: mediaRemote,
+    );
     tmp = Directory.systemTemp.createTempSync('sync_service_test_');
     log = [];
     storedCursor = null;
@@ -103,7 +114,7 @@ void main() {
       return storedLocally.contains(hash) ? File(p.join(tmp.path, hash)) : null;
     });
 
-    when(() => remote.uploadImage(any(), any()))
+    when(() => mediaRemote.uploadImage(any(), any()))
         .thenAnswer((i) async => log.add('upload:${i.positionalArguments[0]}'));
     when(() => media.markUploaded(any())).thenAnswer(
       (i) async => log.add('markUploaded:${i.positionalArguments[0]}'),
@@ -138,7 +149,7 @@ void main() {
     ).thenAnswer(
       (i) async => log.add('applyPull:${i.namedArguments[#cursor]}'),
     );
-    when(() => remote.downloadImage(any())).thenAnswer((i) async {
+    when(() => mediaRemote.downloadImage(any())).thenAnswer((i) async {
       log.add('download:${i.positionalArguments[0]}');
       return [1, 2, 3];
     });
@@ -239,7 +250,8 @@ void main() {
       () async {
         pending([pendingFile('a')]);
         dirty(decks: [deck('d1')]);
-        when(() => remote.uploadImage(any(), any())).thenThrow(StateError('x'));
+        when(() => mediaRemote.uploadImage(any(), any()))
+            .thenThrow(StateError('x'));
 
         await expectLater(service.sync(), throwsA(isA<StateError>()));
 
@@ -369,7 +381,8 @@ void main() {
     // first error ends the loop and the same hash fails again on each sync.
     test('one failing download does not stop the others', () async {
       liveHashes = () => {'a', 'b', 'c'};
-      when(() => remote.downloadImage('b')).thenThrow(StateError('missing'));
+      when(() => mediaRemote.downloadImage('b'))
+          .thenThrow(StateError('missing'));
 
       try {
         await service.sync();

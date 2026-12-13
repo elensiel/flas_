@@ -3,7 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/database/provider.dart';
 import 'package:flas_/core/theme/app_theme.dart';
-import 'package:flas_/features/sync/data/sync_service.dart';
+import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flas_/features/sync/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;

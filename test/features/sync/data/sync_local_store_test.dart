@@ -3,7 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/features/decks/data/card_repository.dart';
 import 'package:flas_/features/decks/data/deck_repository.dart';
-import 'package:flas_/features/sync/application/sync_local_store.dart';
+import 'package:flas_/features/sync/data/sync_local_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

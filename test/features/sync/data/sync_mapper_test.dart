@@ -1,5 +1,5 @@
 import 'package:flas_/core/database/database.dart';
-import 'package:flas_/features/sync/application/sync_mapper.dart';
+import 'package:flas_/features/sync/data/sync_mapper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

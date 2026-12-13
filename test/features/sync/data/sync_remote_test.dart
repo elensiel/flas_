@@ -1,4 +1,5 @@
-import 'package:flas_/features/sync/application/sync_remote.dart';
+import 'package:flas_/features/sync/data/pull_pager.dart';
+import 'package:flas_/features/sync/domain/pull_cursor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 typedef Json = Map<String, dynamic>;

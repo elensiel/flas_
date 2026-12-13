@@ -2,17 +2,24 @@ import 'dart:io';
 
 import 'package:flas_/features/media/data/media_store.dart';
 import 'package:flas_/features/sync/data/sync_local_store.dart';
+import 'package:flas_/features/sync/data/sync_media_remote.dart';
 import 'package:flas_/features/sync/data/sync_remote.dart';
 import 'package:logging/logging.dart';
 
 final _logger = Logger('SyncService');
 
 class SyncService {
-  SyncService({required this.local, required this.remote, required this.media});
+  SyncService({
+    required this.local,
+    required this.remote,
+    required this.media,
+    required this.mediaRemote,
+  });
 
   final SyncLocalStore local;
   final SyncRemote remote;
   final MediaStore media;
+  final SyncMediaRemote mediaRemote;
 
   Future<void>? _current;
   bool _queued = false;
@@ -54,7 +61,7 @@ class SyncService {
       final file = File(m.path);
       if (!await file.exists()) continue;
 
-      await remote.uploadImage(m.hash, file);
+      await mediaRemote.uploadImage(m.hash, file);
       await media.markUploaded(m.hash);
     }
   }
@@ -82,7 +89,7 @@ class SyncService {
       if (await media.file(hash) != null) continue;
 
       try {
-        await media.saveBytes(hash, await remote.downloadImage(hash));
+        await media.saveBytes(hash, await mediaRemote.downloadImage(hash));
       } catch (e, st) {
         _logger.warning('Image $hash failed to download.', e, st);
       }
