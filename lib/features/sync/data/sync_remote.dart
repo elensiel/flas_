@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flas_/core/database/database.dart';
-import 'package:flas_/features/sync/application/sync_mapper.dart';
+import 'package:flas_/features/sync/data/sync_mapper.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PullBatch {

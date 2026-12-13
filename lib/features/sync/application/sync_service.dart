@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flas_/features/media/data/media_store.dart';
-import 'package:flas_/features/sync/application/sync_local_store.dart';
-import 'package:flas_/features/sync/application/sync_remote.dart';
+import 'package:flas_/features/sync/data/sync_local_store.dart';
+import 'package:flas_/features/sync/data/sync_remote.dart';
 import 'package:logging/logging.dart';
 
 final _logger = Logger('SyncService');
