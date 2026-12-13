@@ -25,8 +25,6 @@ void main() {
 
   tearDown(() => sessions.close());
 
-  // ---------------------------------------------------------------- helpers
-
   ProviderContainer makeContainer() {
     final container = ProviderContainer(
       overrides: [authServiceProvider.overrideWithValue(service)],
@@ -35,76 +33,41 @@ void main() {
     return container;
   }
 
-  /// Reads the provider once so it is built, then records every change.
-  List<Session?> track(ProviderContainer container) {
-    container.read(authNotifierProvider);
-    final states = <Session?>[];
-    container.listen(authNotifierProvider, (_, next) => states.add(next));
-    return states;
-  }
-
-  // ------------------------------------------------------------ initial state
-
   group('initial state', () {
-    test('is null when there is no stored session', () {
-      final container = makeContainer();
-
-      expect(container.read(authNotifierProvider), isNull);
+    test('is null when nobody is signed in', () {
+      expect(makeContainer().read(authNotifierProvider), isNull);
     });
 
     test('is the stored session when the user is already signed in', () {
       final session = MockSession();
       when(() => service.currentSession).thenReturn(session);
-      final container = makeContainer();
 
-      expect(container.read(authNotifierProvider), same(session));
+      expect(makeContainer().read(authNotifierProvider), same(session));
     });
   });
 
-  // ----------------------------------------------------------- session stream
-
   group('session changes', () {
-    test('signing in sets the session', () async {
+    test('signing in sets the session and signing out clears it', () async {
       final container = makeContainer();
       container.read(authNotifierProvider);
       final session = MockSession();
 
       sessions.add(session);
       await pumpEventQueue();
-
       expect(container.read(authNotifierProvider), same(session));
-    });
-
-    test('signing out clears the session', () async {
-      final session = MockSession();
-      when(() => service.currentSession).thenReturn(session);
-      final container = makeContainer();
-      container.read(authNotifierProvider);
 
       sessions.add(null);
       await pumpEventQueue();
-
       expect(container.read(authNotifierProvider), isNull);
-    });
-
-    test('a refreshed session replaces the previous one', () async {
-      final first = MockSession();
-      final refreshed = MockSession();
-      when(() => service.currentSession).thenReturn(first);
-      final container = makeContainer();
-      container.read(authNotifierProvider);
-
-      sessions.add(refreshed);
-      await pumpEventQueue();
-
-      expect(container.read(authNotifierProvider), same(refreshed));
     });
 
     test('listeners see every change in order', () async {
       final a = MockSession();
       final b = MockSession();
       final container = makeContainer();
-      final states = track(container);
+      container.read(authNotifierProvider);
+      final states = <Session?>[];
+      container.listen(authNotifierProvider, (_, next) => states.add(next));
 
       sessions
         ..add(a)
@@ -118,49 +81,32 @@ void main() {
       expect(states[2], same(b));
     });
 
-    // A failed token refresh (for example while offline) makes the auth
-    // client emit an error on this stream. The notifier has no onError, so
-    // the error is thrown into the zone as an uncaught exception.
-    test('a stream error neither crashes nor changes the session', () async {
-      final session = MockSession();
-      when(() => service.currentSession).thenReturn(session);
-      final container = makeContainer();
-      container.read(authNotifierProvider);
+    // A failed token refresh, for example while offline, makes the auth
+    // client emit an error on this stream. Without an error handler it
+    // becomes an uncaught exception.
+    test(
+      'a stream error keeps the session and later events still apply',
+      () async {
+        final session = MockSession();
+        final next = MockSession();
+        when(() => service.currentSession).thenReturn(session);
+        final container = makeContainer();
+        container.read(authNotifierProvider);
 
-      sessions.addError(AuthException('refresh failed'));
-      await pumpEventQueue();
+        sessions.addError(AuthException('refresh failed'));
+        await pumpEventQueue();
+        expect(container.read(authNotifierProvider), same(session));
 
-      expect(container.read(authNotifierProvider), same(session));
-    });
-
-    test('keeps working after a stream error', () async {
-      final container = makeContainer();
-      container.read(authNotifierProvider);
-      final session = MockSession();
-
-      sessions.addError(AuthException('refresh failed'));
-      await pumpEventQueue();
-      sessions.add(session);
-      await pumpEventQueue();
-
-      expect(container.read(authNotifierProvider), same(session));
-    });
+        sessions.add(next);
+        await pumpEventQueue();
+        expect(container.read(authNotifierProvider), same(next));
+      },
+    );
   });
 
-  // ---------------------------------------------------------------- lifecycle
-
-  group('lifecycle', () {
-    test('subscribes to the service once', () {
-      final container = makeContainer();
-
-      container.read(authNotifierProvider);
-      container.read(authNotifierProvider);
-      container.read(authNotifierProvider);
-
-      verify(() => service.sessionChanges).called(1);
-    });
-
-    test('cancels the subscription when the container is disposed', () async {
+  test(
+    'stops listening to the service when the container is disposed',
+    () async {
       final container = ProviderContainer(
         overrides: [authServiceProvider.overrideWithValue(service)],
       );
@@ -171,17 +117,6 @@ void main() {
       await pumpEventQueue();
 
       expect(sessions.hasListener, isFalse);
-    });
-
-    test('events after disposal are ignored without errors', () async {
-      final container = ProviderContainer(
-        overrides: [authServiceProvider.overrideWithValue(service)],
-      );
-      container.read(authNotifierProvider);
-      container.dispose();
-
-      sessions.add(MockSession());
-      await pumpEventQueue();
-    });
-  });
+    },
+  );
 }

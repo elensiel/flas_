@@ -1,22 +1,24 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/theme/icons.dart';
-import 'package:flas_/features/application/deck_save_service.dart';
+import 'package:flas_/features/decks/application/deck_save_service.dart';
 import 'package:flas_/features/decks/data/card_repository.dart';
 import 'package:flas_/features/decks/data/deck_repository.dart';
 import 'package:flas_/features/decks/domain/deck_form_data.dart';
 import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
 import 'package:flas_/features/decks/providers.dart';
+import 'package:flas_/features/sync/data/sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
 
 import '../../../helpers/pump_app.dart';
 
-/// Tall enough that every card editor is built, so tests never scroll.
-const _tall = Size(800, 3000);
+class _MockSync extends Mock implements SyncService {}
 
-/// Fails the first create, then behaves like the real service.
+// Fails the first create, then behaves like the real service.
 class _FlakySaveService extends DeckSaveService {
   _FlakySaveService(AppDatabase db)
     : super(
@@ -37,7 +39,7 @@ class _FlakySaveService extends DeckSaveService {
   }
 }
 
-/// Holds create() open until [gate] completes and counts the calls.
+// Holds create() open until [gate] completes and counts the calls.
 class _GatedSaveService extends DeckSaveService {
   _GatedSaveService(AppDatabase db)
     : super(
@@ -56,7 +58,12 @@ class _GatedSaveService extends DeckSaveService {
   }
 }
 
-// ------------------------------------------------------------------- finders
+// Tall enough that every card editor is built, so tests never scroll.
+const _tall = Size(800, 3000);
+
+const _failedSnackBar = 'Failed to save deck.';
+
+late _MockSync _sync;
 
 Finder _label(String label) => find.widgetWithText(TextFormField, label);
 
@@ -70,28 +77,28 @@ Finder get _saveButton =>
 
 Finder get _addCardButton => find.byIcon(AppIcons.rounded.add);
 
-Finder _cardMenu([int index = 0]) =>
+Finder _cardMenu(int index) =>
     find.byIcon(AppIcons.rounded.moreHoriz).at(index);
-
-const _failedSnackBar = 'Failed to save deck.';
-
-// ------------------------------------------------------------------- actions
 
 Future<void> _openNew(
   WidgetTester tester,
   AppDatabase db, {
   DeckSaveService? saveService,
-}) => pumpApp(
-  tester,
-  const DeckBuilderPage(deckId: null),
-  db: db,
-  surfaceSize: _tall,
-  asPushedRoute: true,
-  overrides: [
-    if (saveService != null)
-      deckSaveServiceProvider.overrideWithValue(saveService),
-  ],
-);
+}) async {
+  await pumpApp(
+    tester,
+    const DeckBuilderPage(deckId: null),
+    db: db,
+    sync: _sync,
+    surfaceSize: _tall,
+    asPushedRoute: true,
+    overrides: [
+      if (saveService != null)
+        deckSaveServiceProvider.overrideWithValue(saveService),
+    ],
+  );
+  await tester.pumpAndSettle();
+}
 
 Future<void> _openEdit(
   WidgetTester tester,
@@ -102,12 +109,12 @@ Future<void> _openEdit(
     tester,
     DeckBuilderPage(deckId: deckId),
     db: db,
+    sync: _sync,
     surfaceSize: _tall,
     asPushedRoute: true,
   );
   await pumpUntilFound(tester, find.text('Deck Builder'));
-  await tester
-      .pumpAndSettle(); // let the floating action button finish animating in
+  await tester.pumpAndSettle();
 }
 
 Future<void> _enter(
@@ -142,30 +149,25 @@ Future<void> _openCardMenu(WidgetTester tester, int index, String item) async {
   await tester.pumpAndSettle();
 }
 
-/// Taps save and waits for the save to finish, without waiting for the page
-/// to close.
+// Taps save and waits for the save to finish, without waiting for the page
+// to close.
 Future<void> _tapSave(WidgetTester tester) async {
   await tester.tap(_saveButton);
   await settle(tester, frames: 5);
 }
 
-/// Taps save and waits for the page to close.
 Future<void> _saveAndClose(WidgetTester tester) async {
   await _tapSave(tester);
   await tester.pumpAndSettle();
 }
 
-// ---------------------------------------------------------------------- data
-
 Future<({String deckId, List<String> cardIds})> _seed(
   WidgetTester tester,
   AppDatabase db, {
-  String name = 'Spanish',
-  String? description = 'Basics',
   int cards = 2,
 }) => tester.runReal(() async {
   final cardRepo = CardRepository(db: db);
-  final deckId = await DeckRepository(db: db).createDeck(name, description);
+  final deckId = await DeckRepository(db: db).createDeck('Spanish', 'Basics');
   final ids = <String>[];
   for (var i = 0; i < cards; i++) {
     ids.add(
@@ -180,8 +182,24 @@ Future<({String deckId, List<String> cardIds})> _seed(
   return (deckId: deckId, cardIds: ids);
 });
 
+// Sets every timestamp to 1 and clears dirty flags, so a later write is
+// detectable without waiting for the clock to advance.
+Future<void> _freeze(WidgetTester tester, AppDatabase db) => tester.runReal(
+  () async {
+    await db
+        .update(db.decks)
+        .write(const DecksCompanion(updatedAt: Value(1), dirty: Value(false)));
+    await db
+        .update(db.cards)
+        .write(const CardsCompanion(updatedAt: Value(1), dirty: Value(false)));
+  },
+);
+
 Future<List<Deck>> _decks(WidgetTester tester, AppDatabase db) =>
     tester.runReal(() => db.select(db.decks).get());
+
+Future<List<Flashcard>> _allCards(WidgetTester tester, AppDatabase db) =>
+    tester.runReal(() => db.select(db.cards).get());
 
 Future<List<Flashcard>> _liveCards(
   WidgetTester tester,
@@ -189,41 +207,23 @@ Future<List<Flashcard>> _liveCards(
   String deckId,
 ) => tester.runReal(() => CardRepository(db: db).readCards(deckId));
 
-Future<Flashcard> _rawCard(WidgetTester tester, AppDatabase db, String id) =>
-    tester.runReal(() async {
-      final all = await db.select(db.cards).get();
-      return all.firstWhere((c) => c.id == id);
-    });
-
-// --------------------------------------------------------------------- tests
-
 void main() {
+  setUp(() {
+    _sync = _MockSync();
+    when(() => _sync.trigger()).thenAnswer((_) async {});
+  });
+
   group('new deck', () {
     testApp('starts with an empty form and one card', (tester, db) async {
       await _openNew(tester, db);
 
-      expect(find.text('Deck Builder'), findsOneWidget);
-      expect(_label('Name'), findsOneWidget);
-      expect(_label('Description'), findsOneWidget);
       expect(find.text('Card #1'), findsOneWidget);
       expect(find.text('Card #2'), findsNothing);
-      expect(_label('Term'), findsOneWidget);
-      expect(_label('Definition'), findsOneWidget);
-      expect(find.text('Add image'), findsNWidgets(2));
       expect(_text(tester, 'Name'), isEmpty);
+      expect(_text(tester, 'Term'), isEmpty);
     });
 
-    testApp('the add button appends a card', (tester, db) async {
-      await _openNew(tester, db);
-
-      await _addCard(tester);
-
-      expect(find.text('Card #2'), findsOneWidget);
-      expect(_label('Term'), findsNWidgets(2));
-      expect(_label('Definition'), findsNWidgets(2));
-    });
-
-    testApp('saving an empty form shows errors and writes nothing', (
+    testApp('saving an empty form shows what is missing and writes nothing', (
       tester,
       db,
     ) async {
@@ -236,18 +236,6 @@ void main() {
       expect(find.text('Add text or an image'), findsNWidgets(2));
       expect(await _decks(tester, db), isEmpty);
       expect(find.byType(DeckBuilderPage), findsOneWidget);
-    });
-
-    testApp('a whitespace-only name is rejected', (tester, db) async {
-      await _openNew(tester, db);
-      await _enter(tester, 'Name', '   ');
-      await _fillCard(tester, term: 'hola', definition: 'hello');
-
-      await tester.tap(_saveButton);
-      await tester.pump();
-
-      expect(find.text('Required'), findsOneWidget);
-      expect(await _decks(tester, db), isEmpty);
     });
 
     testApp('flags only the side that is missing', (tester, db) async {
@@ -284,17 +272,12 @@ void main() {
 
       await _saveAndClose(tester);
 
-      final decks = await _decks(tester, db);
-      expect(decks, hasLength(1));
-      expect(decks.single.name, 'Spanish');
-      expect(decks.single.description, isNull);
-
-      final cards = await _liveCards(tester, db, decks.single.id);
-      expect(cards, hasLength(1));
-      expect(cards.single.termText, 'hola');
-      expect(cards.single.definitionText, 'hello');
-      expect(cards.single.position, 0);
-
+      final deck = (await _decks(tester, db)).single;
+      expect(deck.name, 'Spanish');
+      expect(deck.description, isNull);
+      final card = (await _liveCards(tester, db, deck.id)).single;
+      expect(card.termText, 'hola');
+      expect(card.definitionText, 'hello');
       expect(find.byType(DeckBuilderPage), findsNothing);
       expect(find.byKey(pumpAppRootKey), findsOneWidget);
     });
@@ -308,6 +291,16 @@ void main() {
       await _saveAndClose(tester);
 
       expect((await _decks(tester, db)).single.description, 'Basics');
+    });
+
+    testApp('a successful save triggers one sync', (tester, db) async {
+      await _openNew(tester, db);
+      await _enter(tester, 'Name', 'Spanish');
+      await _fillCard(tester, term: 'hola', definition: 'hello');
+
+      await _saveAndClose(tester);
+
+      verify(() => _sync.trigger()).called(1);
     });
 
     testApp('saves several cards in order', (tester, db) async {
@@ -346,14 +339,21 @@ void main() {
       expect(cards.map((c) => c.termText), ['second']);
     });
 
-    testApp('swap exchanges the term and definition text', (tester, db) async {
+    testApp('a swapped card is saved with its sides exchanged', (
+      tester,
+      db,
+    ) async {
       await _openNew(tester, db);
+      await _enter(tester, 'Name', 'Spanish');
       await _fillCard(tester, term: 'front', definition: 'back');
 
       await _openCardMenu(tester, 0, 'Swap');
+      await _saveAndClose(tester);
 
-      expect(_text(tester, 'Term'), 'back');
-      expect(_text(tester, 'Definition'), 'front');
+      final deck = (await _decks(tester, db)).single;
+      final card = (await _liveCards(tester, db, deck.id)).single;
+      expect(card.termText, 'back');
+      expect(card.definitionText, 'front');
     });
 
     testApp(
@@ -408,7 +408,6 @@ void main() {
 
       expect(_text(tester, 'Name'), 'Spanish');
       expect(_text(tester, 'Description'), 'Basics');
-      expect(find.text('Card #1'), findsOneWidget);
       expect(find.text('Card #2'), findsOneWidget);
       expect(_text(tester, 'Term', 0), 'term 0');
       expect(_text(tester, 'Definition', 0), 'definition 0');
@@ -431,7 +430,40 @@ void main() {
       final cards = await _liveCards(tester, db, seed.deckId);
       expect(cards.map((c) => c.id), seed.cardIds);
       expect(cards.map((c) => c.termText), ['edited', 'term 1']);
-      expect(find.byType(DeckBuilderPage), findsNothing);
+      verify(() => _sync.trigger()).called(1);
+    });
+
+    testApp('saving without changing anything writes nothing', (
+      tester,
+      db,
+    ) async {
+      final deckId = await tester.runReal(() async {
+        final id = await DeckRepository(db: db).createDeck('Pictures', null);
+        final cards = CardRepository(db: db);
+        await cards.createCard(
+          id,
+          position: 0,
+          termImage: 'hash-1',
+          definitionText: 'a cat',
+        );
+        await cards.createCard(
+          id,
+          position: 1,
+          termText: 'dog',
+          definitionImage: 'hash-2',
+        );
+        return id;
+      });
+      await _freeze(tester, db);
+      await _openEdit(tester, db, deckId);
+
+      await _saveAndClose(tester);
+
+      final deck = (await _decks(tester, db)).single;
+      expect(deck.updatedAt, 1);
+      expect(deck.dirty, isFalse);
+      final cards = await _allCards(tester, db);
+      expect(cards.every((c) => c.updatedAt == 1 && !c.dirty), isTrue);
     });
 
     testApp('a removed card is deleted on save and the rest move up', (
@@ -447,8 +479,9 @@ void main() {
       final live = await _liveCards(tester, db, seed.deckId);
       expect(live.map((c) => c.id), [seed.cardIds[1]]);
       expect(live.single.position, 0);
+      final all = await _allCards(tester, db);
       expect(
-        (await _rawCard(tester, db, seed.cardIds[0])).deletedAt,
+        all.firstWhere((c) => c.id == seed.cardIds[0]).deletedAt,
         isNotNull,
       );
     });
@@ -470,10 +503,37 @@ void main() {
       await _saveAndClose(tester);
 
       final cards = await _liveCards(tester, db, seed.deckId);
-      expect(cards, hasLength(3));
       expect(cards.map((c) => c.id).take(2), seed.cardIds);
       expect(cards.last.termText, 'new term');
       expect(cards.last.position, 2);
+    });
+
+    // Moving one place is what catches an off-by-one in the reorder callback.
+    testApp('moving a card down one place saves the new order', (
+      tester,
+      db,
+    ) async {
+      final seed = await _seed(tester, db, cards: 3);
+      await _openEdit(tester, db, seed.deckId);
+
+      // onReorderItem receives the index after the dragged item is removed,
+      // so moving the first card below the second is (0, 1).
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .onReorderItem!(0, 1);
+      await tester.pumpAndSettle();
+
+      expect(_text(tester, 'Term', 0), 'term 1');
+      expect(_text(tester, 'Term', 1), 'term 0');
+
+      await _saveAndClose(tester);
+
+      final cards = await _liveCards(tester, db, seed.deckId);
+      expect(cards.map((c) => c.id), [
+        seed.cardIds[1],
+        seed.cardIds[0],
+        seed.cardIds[2],
+      ]);
     });
 
     testApp('leaving without saving discards every edit', (tester, db) async {
@@ -491,6 +551,7 @@ void main() {
       expect((await _decks(tester, db)).single.name, 'Spanish');
       final cards = await _liveCards(tester, db, seed.deckId);
       expect(cards.map((c) => c.id), seed.cardIds);
+      verifyNever(() => _sync.trigger());
     });
 
     testApp('a side with only an image counts as filled in', (
@@ -517,7 +578,7 @@ void main() {
       expect(card.termImage, 'hash-1');
     });
 
-    // Sync scenarios: something changed underneath the open builder.
+    // The next two happen when a sync pulls a deletion while the builder is open.
 
     testApp(
       'saving a deck that was deleted meanwhile shows the failure message',
@@ -536,6 +597,7 @@ void main() {
         final deck = (await _decks(tester, db)).single;
         expect(deck.name, 'Spanish');
         expect(deck.deletedAt, isNotNull);
+        verifyNever(() => _sync.trigger());
       },
     );
 

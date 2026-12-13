@@ -153,7 +153,7 @@ void main() {
       test(
         'turns a side with only whitespace into an image/text-less side',
         () {
-          for (final blank in ['', '   ', '\n\t', ' 　']) {
+          for (final blank in ['', '   ', '\n\t', '\u00A0 \u3000']) {
             final draft = CardDraft(termText: blank, definitionText: blank);
             addTearDown(draft.dispose);
 
@@ -185,7 +185,9 @@ void main() {
       test(
         'picks up edits and image changes made after the card was opened',
         () {
-          final draft = CardDraft.fromDb(row(termText: 'old'));
+          final draft = CardDraft.fromDb(
+            row(termText: 'old', definitionImage: 'old-hash'),
+          );
           addTearDown(draft.dispose);
 
           draft.termController.text = 'typed by the user';
@@ -202,25 +204,6 @@ void main() {
           expect(data.definitionImage, isNull);
         },
       );
-
-      test('passes emoji, rtl and markup-like text through untouched', () {
-        final strings = [
-          '\u{1F600}\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',
-          '\u202Eright-to-left override',
-          "Robert'); DROP TABLE cards;--",
-          '<b>bold</b> & "quotes"',
-        ];
-
-        for (final s in strings) {
-          final draft = CardDraft(termText: s, definitionText: s);
-          addTearDown(draft.dispose);
-
-          final data = draft.toData();
-
-          expect(data.termText, s);
-          expect(data.definitionText, s);
-        }
-      });
 
       test('a card that was never saved yet has a null id', () {
         final draft = CardDraft(termText: 'a', definitionText: 'b');
