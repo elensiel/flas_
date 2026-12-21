@@ -36,12 +36,6 @@ class _PasswordFieldState extends State<PasswordField> {
   void _toggleObscureText() => setState(() => obscureText = !obscureText);
 
   @override
-  void dispose() {
-    widget.controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
       valueListenable: widget.controller,

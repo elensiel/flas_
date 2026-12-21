@@ -29,8 +29,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   @override
   void dispose() {
     _emailController.dispose();
-    // controllers for passwords are disposed
-    // inside PasswordField
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 

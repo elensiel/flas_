@@ -50,6 +50,13 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
   }
 
   @override
+  void dispose() {
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Change password')),

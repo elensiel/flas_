@@ -41,6 +41,12 @@ class _VerifyPasswordDialogGateState
   }
 
   @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AlertDialog.adaptive(
       title: const Text('User verification'),
