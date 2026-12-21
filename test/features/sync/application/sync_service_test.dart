@@ -104,6 +104,8 @@ void main() {
     storedLocally = {};
 
     when(() => remote.isSignedIn).thenReturn(true);
+    when(() => remote.userId).thenReturn('u1');
+    when(() => local.adoptOwner(any())).thenAnswer((_) async => []);
     when(() => media.pendingUploads()).thenAnswer((_) async => []);
     when(() => local.dirtyDecks()).thenAnswer((_) async => []);
     when(() => local.dirtyCards()).thenAnswer((_) async => []);
@@ -498,5 +500,64 @@ void main() {
 
       verify(() => remote.pull(any<String?>())).called(1);
     });
+  });
+
+  group('account switch', () {
+    test('adopts the current user before anything else', () async {
+      pending([pendingFile('a')]);
+      dirty(decks: [deck('d1')]);
+      when(() => local.adoptOwner(any())).thenAnswer((i) async {
+        log.add('adopt:${i.positionalArguments[0]}');
+        return [];
+      });
+
+      await service.sync();
+
+      expect(log.first, 'adopt:u1');
+    });
+
+    test('deletes the image files of the account that was wiped', () async {
+      final stale = File(p.join(tmp.path, 'old'))..writeAsBytesSync([1]);
+      when(() => local.adoptOwner(any())).thenAnswer((_) async => [stale.path]);
+
+      await service.sync();
+
+      expect(stale.existsSync(), isFalse);
+      expect(count('pull'), 1);
+    });
+
+    test('a stale file that is already gone does not stop the sync', () async {
+      when(() => local.adoptOwner(any()))
+          .thenAnswer((_) async => [p.join(tmp.path, 'missing')]);
+
+      await service.sync();
+
+      expect(count('pull'), 1);
+    });
+
+    test(
+      'a failed adoption stops the sync before anything is pushed',
+      () async {
+        dirty(decks: [deck('d1')]);
+        when(() => local.adoptOwner(any())).thenThrow(StateError('x'));
+
+        await expectLater(service.sync(), throwsA(isA<StateError>()));
+
+        expect(log, isEmpty);
+      },
+    );
+
+    test(
+      'stops before pushing if the account changed during the run',
+      () async {
+        dirty(decks: [deck('d1')]);
+        var reads = 0;
+        when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
+
+        await expectLater(service.sync(), throwsA(isA<StateError>()));
+
+        expect(count('pushDecks'), 0);
+      },
+    );
   });
 }

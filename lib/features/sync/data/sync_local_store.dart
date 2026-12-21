@@ -1,12 +1,31 @@
 import 'package:drift/drift.dart';
 import 'package:flas_/core/database/database.dart';
+import 'package:flas_/features/sync/data/sync_state_store.dart';
 
 class SyncLocalStore {
-  const SyncLocalStore(this.db);
+  SyncLocalStore(this.db) : _state = SyncStateStore(db);
 
   final AppDatabase db;
+  final SyncStateStore _state;
 
-  static const _cursorKey = 'cursor';
+  // Returns the paths of image files that belonged to the previous owner, so
+  // the caller can delete them after the rows are gone.
+  Future<List<String>> adoptOwner(String userId) => db.transaction(() async {
+    final owner = await _state.owner();
+    if (owner == userId) return const [];
+
+    final stalePaths = <String>[];
+    if (owner != null) {
+      final media = await db.select(db.mediaFiles).get();
+      stalePaths.addAll(media.map((m) => m.path));
+      await db.delete(db.cards).go();
+      await db.delete(db.decks).go();
+      await db.delete(db.mediaFiles).go();
+      await _state.clearCursor();
+    }
+    await _state.setOwner(userId);
+    return stalePaths;
+  });
 
   Future<List<Deck>> dirtyDecks() =>
       (db.select(db.decks)..where((d) => d.dirty.equals(true))).get();
@@ -48,12 +67,7 @@ class SyncLocalStore {
     if (cursor != null) await _writeCursor(cursor);
   });
 
-  Future<String?> readCursor() async {
-    final row = await (db.select(
-      db.syncState,
-    )..where((s) => s.key.equals(_cursorKey))).getSingleOrNull();
-    return row?.value;
-  }
+  Future<String?> readCursor() async => _state.cursor();
 
   Future<Set<String>> liveImageHashes() async {
     final cards = await (db.select(
@@ -82,9 +96,5 @@ class SyncLocalStore {
     await db.into(db.cards).insertOnConflictUpdate(remote.toCompanion(false));
   }
 
-  Future<void> _writeCursor(String value) => db
-      .into(db.syncState)
-      .insertOnConflictUpdate(
-        SyncStateCompanion.insert(key: _cursorKey, value: value),
-      );
+  Future<void> _writeCursor(String value) => _state.setCursor(value);
 }

@@ -49,11 +49,29 @@ class SyncService {
   Future<void> _drain() async {
     do {
       _queued = false;
+      final userId = remote.userId;
+      await _adoptUser(userId);
       await _uploadMedia();
+      _ensureSameUser(userId);
       await _push();
+      _ensureSameUser(userId);
       await _pull();
       await _downloadMedia();
     } while (_queued);
+  }
+
+  // Local rows belong to one account. When another account signs in, the
+  // previous account's rows and images are removed so they can never be
+  // pushed into the new account.
+  Future<void> _adoptUser(String userId) async {
+    for (final path in await local.adoptOwner(userId)) {
+      try {
+        final file = File(path);
+        if (await file.exists()) await file.delete();
+      } catch (e, st) {
+        _logger.warning('Could not delete $path.', e, st);
+      }
+    }
   }
 
   Future<void> _uploadMedia() async {
@@ -93,6 +111,14 @@ class SyncService {
       } catch (e, st) {
         _logger.warning('Image $hash failed to download.', e, st);
       }
+    }
+  }
+
+  // The token is read per request, so a sign-in during a long run would send
+  // this run's rows with the new account's token.
+  void _ensureSameUser(String userId) {
+    if (!remote.isSignedIn || remote.userId != userId) {
+      throw StateError('The account changed during sync.');
     }
   }
 }

@@ -505,4 +505,62 @@ void main() {
       },
     );
   });
+
+  group('adoptOwner', () {
+    Future<void> putMedia(String hash, String path) => db
+        .into(db.mediaFiles)
+        .insert(MediaFilesCompanion.insert(hash: hash, path: path));
+
+    test('the first user claims rows made before signing in', () async {
+      await put(
+        decks: [deck('d1', dirty: true)],
+        cards: [card('c1', dirty: true)],
+      );
+
+      final stale = await store.adoptOwner('u1');
+
+      expect(stale, isEmpty);
+      expect(await store.dirtyDecks(), hasLength(1));
+      expect(await store.dirtyCards(), hasLength(1));
+    });
+
+    test('the same user again changes nothing', () async {
+      await store.adoptOwner('u1');
+      await put(decks: [deck('d1')]);
+      await store.applyPull(decks: [], cards: [], cursor: 'c1');
+
+      final stale = await store.adoptOwner('u1');
+
+      expect(stale, isEmpty);
+      expect(await db.select(db.decks).get(), hasLength(1));
+      expect(await store.readCursor(), 'c1');
+    });
+
+    test('a different user wipes rows, image rows and the cursor', () async {
+      await store.adoptOwner('u1');
+      await put(
+        decks: [deck('d1', dirty: true)],
+        cards: [card('c1', dirty: true)],
+      );
+      await putMedia('h', '/media/h');
+      await store.applyPull(decks: [], cards: [], cursor: 'c1');
+
+      final stale = await store.adoptOwner('u2');
+
+      expect(stale, ['/media/h']);
+      expect(await db.select(db.decks).get(), isEmpty);
+      expect(await db.select(db.cards).get(), isEmpty);
+      expect(await db.select(db.mediaFiles).get(), isEmpty);
+      expect(await store.readCursor(), isNull);
+    });
+
+    test('after a switch the new user owns what comes next', () async {
+      await store.adoptOwner('u1');
+      await store.adoptOwner('u2');
+      await put(decks: [deck('d1')]);
+
+      expect(await store.adoptOwner('u2'), isEmpty);
+      expect(await db.select(db.decks).get(), hasLength(1));
+    });
+  });
 }
