@@ -193,4 +193,32 @@ void main() {
       expect(attributes.email, isNull);
     });
   });
+
+  group('signOut', () {
+    test('signs out of the client', () async {
+      when(() => auth.signOut()).thenAnswer((_) async {});
+
+      await service.signOut();
+
+      verify(() => auth.signOut()).called(1);
+    });
+
+    // Offline, the client clears the session and then fails on the server call.
+    test(
+      'an offline failure after the session is cleared is ignored',
+      () async {
+        when(() => auth.signOut()).thenThrow(AuthException('network down'));
+        when(() => auth.currentSession).thenReturn(null);
+
+        await service.signOut();
+      },
+    );
+
+    test('a failure that leaves the session in place is rethrown', () async {
+      when(() => auth.signOut()).thenThrow(AuthException('boom'));
+      when(() => auth.currentSession).thenReturn(MockSession());
+
+      await expectLater(service.signOut(), throwsA(isA<AuthException>()));
+    });
+  });
 }

@@ -22,7 +22,15 @@ class AuthService {
   Future<void> signIn(String email, String password) async =>
       await _auth.signInWithPassword(email: email.trim(), password: password);
 
-  Future<void> signOut() async => await _auth.signOut();
+  Future<void> signOut() async {
+    try {
+      await _auth.signOut();
+    } on AuthException {
+      // The local session is cleared before the server call, so a failure
+      // here only means the refresh token was not revoked remotely.
+      if (_auth.currentSession != null) rethrow;
+    }
+  }
 
   Future<void> verifyPassword(String password) async {
     final email = _auth.currentUser?.email;
