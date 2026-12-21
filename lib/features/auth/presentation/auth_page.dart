@@ -68,6 +68,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
   }
 
   void _toggleMode() => setState(() {
+    setState(() => _errorMessage = null);
+
     // cache typed
     final emailTmp = _emailController.text.trim();
     final passwordTmp = _passwordController.text;
@@ -128,6 +130,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                   ? AutofillHints.newPassword
                   : AutofillHints.password),
             ],
+            onFieldSubmitted: (_) => _loading ? null : _submit(),
           ),
           if (_isRegister) ...[
             PasswordRuleTiles(passwordController: _passwordController),
