@@ -4,6 +4,7 @@ import 'package:flas_/features/media/data/media_store.dart';
 import 'package:flas_/features/sync/data/sync_local_store.dart';
 import 'package:flas_/features/sync/data/sync_media_remote.dart';
 import 'package:flas_/features/sync/data/sync_remote.dart';
+import 'package:flas_/features/sync/domain/sync_exceptions.dart';
 import 'package:logging/logging.dart';
 
 final _logger = Logger('SyncService');
@@ -14,12 +15,14 @@ class SyncService {
     required this.remote,
     required this.media,
     required this.mediaRemote,
+    this.onError,
   });
 
   final SyncLocalStore local;
   final SyncRemote remote;
   final MediaStore media;
   final SyncMediaRemote mediaRemote;
+  final void Function(Object error)? onError;
 
   Future<void>? _current;
   bool _queued = false;
@@ -47,17 +50,22 @@ class SyncService {
   }
 
   Future<void> _drain() async {
-    do {
-      _queued = false;
-      final userId = remote.userId;
-      await _adoptUser(userId);
-      await _uploadMedia();
-      _ensureSameUser(userId);
-      await _push();
-      _ensureSameUser(userId);
-      await _pull();
-      await _downloadMedia();
-    } while (_queued);
+    try {
+      do {
+        _queued = false;
+        final userId = remote.userId;
+        await _adoptUser(userId);
+        await _uploadMedia();
+        _ensureSameUser(userId);
+        await _push();
+        _ensureSameUser(userId);
+        await _pull();
+        await _downloadMedia();
+      } while (_queued);
+    } catch (e) {
+      if (e is! AccountChangedException) onError?.call(e);
+      rethrow;
+    }
   }
 
   // Local rows belong to one account. When another account signs in, the
@@ -118,7 +126,7 @@ class SyncService {
   // this run's rows with the new account's token.
   void _ensureSameUser(String userId) {
     if (!remote.isSignedIn || remote.userId != userId) {
-      throw StateError('The account changed during sync.');
+      throw const AccountChangedException();
     }
   }
 }

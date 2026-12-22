@@ -18,16 +18,8 @@ class DeckListPage extends ConsumerStatefulWidget {
 }
 
 class _DeckListPageState extends ConsumerState<DeckListPage> {
-  Future<void> _refresh(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(syncServiceProvider).sync();
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Sync failed: $e'), behavior: .floating),
-      );
-    }
-  }
+  Future<void> _refresh(BuildContext context) =>
+      ref.read(syncServiceProvider).trigger();
 
   @override
   Widget build(BuildContext context) {

@@ -8,6 +8,7 @@ import 'package:flas_/features/sync/data/sync_local_store.dart';
 import 'package:flas_/features/sync/data/sync_media_remote.dart';
 import 'package:flas_/features/sync/data/sync_remote.dart';
 import 'package:flas_/features/sync/application/sync_service.dart';
+import 'package:flas_/features/sync/domain/sync_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
@@ -27,6 +28,7 @@ void main() {
   late MockMediaRemote mediaRemote;
   late SyncService service;
   late Directory tmp;
+  late List<Object> errors;
 
   // Every collaborator call that matters is appended here, so tests can
   // assert what ran and in which order.
@@ -90,11 +92,13 @@ void main() {
     remote = MockRemote();
     media = MockMedia();
     mediaRemote = MockMediaRemote();
+    errors = [];
     service = SyncService(
       local: local,
       remote: remote,
       media: media,
       mediaRemote: mediaRemote,
+      onError: errors.add,
     );
     tmp = Directory.systemTemp.createTempSync('sync_service_test_');
     log = [];
@@ -554,10 +558,70 @@ void main() {
         var reads = 0;
         when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
 
-        await expectLater(service.sync(), throwsA(isA<StateError>()));
+        await expectLater(
+          service.sync(),
+          throwsA(isA<AccountChangedException>()),
+        );
 
         expect(count('pushDecks'), 0);
       },
     );
+  });
+
+  group('error reporting', () {
+    test('a failed sync reports the error and still throws', () async {
+      final error = StateError('x');
+      when(() => remote.pull(any<String?>())).thenThrow(error);
+
+      await expectLater(service.sync(), throwsA(same(error)));
+
+      expect(errors, [error]);
+    });
+
+    test('a successful sync reports nothing', () async {
+      await service.sync();
+
+      expect(errors, isEmpty);
+    });
+
+    test('a run shared by several callers reports its failure once', () async {
+      final gate = Completer<void>();
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        await gate.future;
+        throw StateError('boom');
+      });
+
+      final first = service.sync();
+      await pumpEventQueue();
+      final second = service.sync();
+      final firstFails = expectLater(first, throwsA(isA<StateError>()));
+      final secondFails = expectLater(second, throwsA(isA<StateError>()));
+      gate.complete();
+      await firstFails;
+      await secondFails;
+
+      expect(errors, hasLength(1));
+    });
+
+    test('a failed adoption is reported', () async {
+      when(() => local.adoptOwner(any())).thenThrow(StateError('x'));
+
+      await expectLater(service.sync(), throwsA(isA<StateError>()));
+
+      expect(errors, hasLength(1));
+    });
+
+    test('an account change during the run is not reported', () async {
+      dirty(decks: [deck('d1')]);
+      var reads = 0;
+      when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
+
+      await expectLater(
+        service.sync(),
+        throwsA(isA<AccountChangedException>()),
+      );
+
+      expect(errors, isEmpty);
+    });
   });
 }
