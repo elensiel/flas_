@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flas_/features/media/data/media_store.dart';
@@ -16,6 +17,7 @@ class SyncService {
     required this.media,
     required this.mediaRemote,
     this.onError,
+    this.retryDelays = _defaultRetryDelays,
   });
 
   final SyncLocalStore local;
@@ -23,12 +25,25 @@ class SyncService {
   final MediaStore media;
   final SyncMediaRemote mediaRemote;
   final void Function(Object error)? onError;
+  final List<Duration> retryDelays;
+
+  static const _defaultRetryDelays = [
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 60),
+    Duration(minutes: 5),
+  ];
 
   Future<void>? _current;
   bool _queued = false;
+  Timer? _retryTimer;
+  int _failures = 0;
+  bool _silent = false;
 
   Future<void> sync() {
+    _retryTimer?.cancel();
     if (!remote.isSignedIn) return Future.value();
+    if (!_silent) _failures = 0;
 
     final running = _current;
     if (running != null) {
@@ -63,7 +78,10 @@ class SyncService {
         await _downloadMedia();
       } while (_queued);
     } catch (e) {
-      if (e is! AccountChangedException) onError?.call(e);
+      if (e is! AccountChangedException) {
+        if (!_silent) onError?.call(e);
+        _scheduleRetry();
+      }
       rethrow;
     }
   }
@@ -129,4 +147,16 @@ class SyncService {
       throw const AccountChangedException();
     }
   }
+
+  void _scheduleRetry() {
+    if (_failures >= retryDelays.length) return;
+    _retryTimer = Timer(retryDelays[_failures++], _retry);
+  }
+
+  void _retry() {
+    _silent = true;
+    trigger().whenComplete(() => _silent = false);
+  }
+
+  void dispose() => _retryTimer?.cancel();
 }

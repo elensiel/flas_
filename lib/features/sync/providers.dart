@@ -12,12 +12,14 @@ final syncFailureProvider = NotifierProvider<SyncFailureNotifier, SyncFailure?>(
   SyncFailureNotifier.new,
 );
 
-final syncServiceProvider = Provider(
-  (ref) => SyncService(
+final syncServiceProvider = Provider((ref) {
+  final service = SyncService(
     local: SyncLocalStore(ref.watch(dbProvider)),
     remote: SyncRemote(Supabase.instance.client),
     media: ref.watch(mediaStoreProvider),
     mediaRemote: SyncMediaRemote(Supabase.instance.client),
     onError: (error) => ref.read(syncFailureProvider.notifier).report(error),
-  ),
-);
+  );
+  ref.onDispose(service.dispose);
+  return service;
+});

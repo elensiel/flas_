@@ -99,6 +99,7 @@ void main() {
       media: media,
       mediaRemote: mediaRemote,
       onError: errors.add,
+      retryDelays: const [],
     );
     tmp = Directory.systemTemp.createTempSync('sync_service_test_');
     log = [];
@@ -622,6 +623,142 @@ void main() {
       );
 
       expect(errors, isEmpty);
+    });
+  });
+
+  group('automatic retry', () {
+    SyncService retrying(List<Duration> delays) {
+      final s = SyncService(
+        local: local,
+        remote: remote,
+        media: media,
+        mediaRemote: mediaRemote,
+        onError: errors.add,
+        retryDelays: delays,
+      );
+      addTearDown(s.dispose);
+      return s;
+    }
+
+    int failPulls({int succeedOn = 0}) {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        if (++pulls != succeedOn) throw StateError('offline');
+        return pulled;
+      });
+      return pulls;
+    }
+
+    test('a failed run retries by itself and then succeeds', () async {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        if (++pulls == 1) throw StateError('offline');
+        return pulled;
+      });
+      final s = retrying([Duration.zero]);
+
+      await s.trigger();
+      await pumpEventQueue();
+
+      expect(pulls, 2);
+    });
+
+    test('only the first failure is reported', () async {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        pulls++;
+        throw StateError('offline');
+      });
+      final s = retrying([Duration.zero, Duration.zero]);
+
+      await s.trigger();
+      await pumpEventQueue();
+
+      expect(pulls, 3);
+      expect(errors, hasLength(1));
+    });
+
+    test('stops once the delays run out', () async {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        pulls++;
+        throw StateError('offline');
+      });
+      final s = retrying([Duration.zero]);
+
+      await s.trigger();
+      await pumpEventQueue();
+      await pumpEventQueue();
+
+      expect(pulls, 2);
+    });
+
+    test(
+      'a new trigger after the retries ran out starts a new round',
+      () async {
+        var pulls = 0;
+        when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+          pulls++;
+          throw StateError('offline');
+        });
+        final s = retrying([Duration.zero]);
+        await s.trigger();
+        await pumpEventQueue();
+        expect(pulls, 2);
+
+        await s.trigger();
+        await pumpEventQueue();
+
+        expect(pulls, 4);
+        expect(errors, hasLength(2));
+      },
+    );
+
+    test('an account change during the run is not retried', () async {
+      dirty(decks: [deck('d1')]);
+      var reads = 0;
+      when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
+      var adoptions = 0;
+      when(() => local.adoptOwner(any())).thenAnswer((_) async {
+        adoptions++;
+        return [];
+      });
+      final s = retrying([Duration.zero]);
+
+      await s.trigger();
+      await pumpEventQueue();
+
+      expect(adoptions, 1);
+    });
+
+    test('a sync started before the retry fires cancels it', () async {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        if (++pulls == 1) throw StateError('offline');
+        return pulled;
+      });
+      final s = retrying([const Duration(milliseconds: 50)]);
+      await s.trigger();
+
+      await s.sync();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(pulls, 2);
+    });
+
+    test('dispose cancels a pending retry', () async {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        pulls++;
+        throw StateError('offline');
+      });
+      final s = retrying([const Duration(milliseconds: 50)]);
+      await s.trigger();
+
+      s.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(pulls, 1);
     });
   });
 }
