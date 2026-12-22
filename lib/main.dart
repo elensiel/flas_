@@ -12,6 +12,13 @@ void main() async {
 
   final db = AppDatabase();
 
+  if (supabaseUrl.isEmpty || supabasePublishableKey.isEmpty) {
+    throw StateError(
+      'Missing SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY.'
+      'Pass them with --dart-define.',
+    );
+  }
+
   initLogging();
   await Supabase.initialize(
     url: supabaseUrl,
