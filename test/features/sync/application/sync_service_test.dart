@@ -640,15 +640,6 @@ void main() {
       return s;
     }
 
-    int failPulls({int succeedOn = 0}) {
-      var pulls = 0;
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        if (++pulls != succeedOn) throw StateError('offline');
-        return pulled;
-      });
-      return pulls;
-    }
-
     test('a failed run retries by itself and then succeeds', () async {
       var pulls = 0;
       when(() => remote.pull(any<String?>())).thenAnswer((_) async {
