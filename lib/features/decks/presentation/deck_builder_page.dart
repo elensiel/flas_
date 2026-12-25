@@ -143,9 +143,14 @@ class _DeckBuilderPageState extends ConsumerState<DeckBuilderPage> {
         child: ReorderableListView(
           onReorderItem: _moveCard,
 
-          header: DeckInfoFields(
-            name: _nameController,
-            description: _descriptionController,
+          header: Column(
+            children: [
+              DeckInfoFields(
+                name: _nameController,
+                description: _descriptionController,
+              ),
+              const Divider(thickness: 3),
+            ],
           ),
 
           // FAB clearance

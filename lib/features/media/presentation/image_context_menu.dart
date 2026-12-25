@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flas_/core/theme/theme_context.dart';
+import 'package:flas_/features/media/presentation/staggered_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum ImageAction { camera, library, remove }
@@ -18,20 +19,25 @@ class ImageContextMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: Stack(
         children: [
+          const _Backdrop(),
           SafeArea(
             child: Container(
               alignment: .center,
+              padding: .all(24),
               child: Column(
                 mainAxisSize: .min,
                 crossAxisAlignment: .stretch,
                 spacing: 16,
                 children: [
-                  const _Backdrop(),
                   Hero(
                     tag: heroTag,
-                    child: ClipRRect(child: Image.file(file, fit: .cover)),
+                    child: ClipRRect(
+                      borderRadius: .circular(12),
+                      child: Image.file(file, fit: .cover),
+                    ),
                   ),
                   _ActionsMenu(),
                 ],
@@ -70,17 +76,33 @@ class _ActionsMenu extends StatelessWidget {
     return Card(
       margin: .zero,
       clipBehavior: .antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: .circular(16)),
       child: Column(
         mainAxisSize: .min,
         children: [
-          _tile(context, context.icons.camera, 'Take photo', .camera),
-          _tile(
-            context,
-            context.icons.photoLibrary,
-            'Choose from library',
-            .library,
+          StaggeredTile(
+            index: 0,
+            child: _tile(context, context.icons.camera, 'Take photo', .camera),
           ),
-          _tile(context, context.icons.delete, 'Remove photo', .remove),
+          StaggeredTile(
+            index: 1,
+            child: _tile(
+              context,
+              context.icons.photoLibrary,
+              'Choose from library',
+              .library,
+            ),
+          ),
+          StaggeredTile(
+            index: 2,
+            child: _tile(
+              context,
+              context.icons.delete,
+              'Remove photo',
+              .remove,
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
         ],
       ),
     );
@@ -90,10 +112,11 @@ class _ActionsMenu extends StatelessWidget {
     BuildContext context,
     IconData icon,
     String label,
-    ImageAction action,
-  ) => ListTile(
-    leading: Icon(icon),
-    title: Text(label),
+    ImageAction action, {
+    Color? color,
+  }) => ListTile(
+    leading: Icon(icon, color: color),
+    title: Text(label, style: TextStyle(color: color)),
     onTap: () => Navigator.pop(context, action),
   );
 }

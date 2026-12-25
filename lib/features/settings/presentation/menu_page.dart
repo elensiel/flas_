@@ -11,6 +11,7 @@ class MenuPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authNotifierProvider);
+    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Menu')),
@@ -18,10 +19,14 @@ class MenuPage extends ConsumerWidget {
         children: [
           ListTile(
             leading: Icon(context.icons.person),
-            title: Text(session == null ? 'Sign in' : 'Account'),
+            title: Text(
+              session == null ? 'Sign in' : 'Account',
+              style: TextStyle(fontSize: textTheme.titleLarge?.fontSize),
+            ),
             subtitle: Text(
               ref.watch(authNotifierProvider)?.user.email ??
                   'Sync your decks across devices',
+              style: TextStyle(fontSize: textTheme.titleMedium?.fontSize),
             ),
             onTap: () => Navigator.push(
               context,
@@ -32,7 +37,10 @@ class MenuPage extends ConsumerWidget {
           ),
           ListTile(
             leading: Icon(context.icons.palette),
-            title: const Text('Appearance'),
+            title: Text(
+              'Appearance',
+              style: TextStyle(fontSize: textTheme.titleLarge?.fontSize),
+            ),
             onTap: () {},
           ),
         ],

@@ -59,13 +59,19 @@ class AccountPage extends ConsumerWidget {
               subtitle: Text(
                 ref.watch(authNotifierProvider)?.user.email! ?? '',
               ),
-              trailing: const Text('Change'),
+              trailing: Text(
+                'Change',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
               onTap: () => _changeEmail(context),
             ),
             ListTile(
               leading: Icon(context.icons.password),
               title: const Text('Password'),
-              trailing: const Text('Change'),
+              trailing: Text(
+                'Change',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
               onTap: () => _changePassword(context),
             ),
             Divider(),

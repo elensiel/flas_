@@ -92,31 +92,58 @@ class DeckTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cardCount = ref.watch(cardCountProvider(deck.id)).value ?? 0;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Card(
       clipBehavior: .antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: .circular(16),
+        side: BorderSide(color: colors.outline, width: 1.5),
+      ),
       child: InkWell(
         onTap: () => _showActions(context, ref),
-        child: Row(
-          children: [
-            // wrapped in Expanded to accommodate the text overflow.
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .start,
-                spacing: 4,
-                children: [
-                  Text(deck.name, overflow: .ellipsis),
-                  Text(
-                    deck.description ?? '',
-                    maxLines: 2,
-                    overflow: .ellipsis,
-                  ),
-                ],
+        child: Padding(
+          padding: const .all(16),
+          child: Row(
+            children: [
+              // wrapped in Expanded to accommodate the text overflow.
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      deck.name,
+                      overflow: .ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: .w600,
+                      ),
+                    ),
+                    Text(
+                      deck.description ?? '',
+                      maxLines: 2,
+                      overflow: .ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const Spacer(),
-            Text('$cardCount ${cardCount == 1 ? 'card' : 'cards'}'),
-          ],
+              Container(
+                padding: const .symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  border: .all(color: colors.outlineVariant, width: 1.5),
+                  borderRadius: .circular(20),
+                ),
+                child: Text(
+                  '$cardCount ${cardCount == 1 ? 'card' : 'cards'}',
+                  style: theme.textTheme.labelLarge,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

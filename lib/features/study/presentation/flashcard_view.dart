@@ -41,31 +41,47 @@ class _FlashcardViewState extends ConsumerState<FlashcardView> {
     );
   }
 
-  Widget _side(String? imageHash, String? text) => Container(
-    width: .infinity,
-    padding: .all(20),
-    child: Center(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: .min,
-          children: [
-            if (imageHash != null)
-              ref
-                  .watch(mediaFileProvider(imageHash))
-                  .when(
-                    data: (f) => f == null
-                        ? const SizedBox.shrink()
-                        : ClipRRect(child: Image.file(f, fit: .contain)),
-                    error: (e, st) {
-                      _logger.severe('Failed to load image.', e, st);
-                      return Icon(context.icons.brokenImage);
-                    },
-                    loading: () => CircularProgressIndicator.adaptive(),
+  Widget _side(String? imageHash, String? text) {
+    final theme = Theme.of(context);
+
+    return Container(
+      width: .infinity,
+      decoration: BoxDecoration(
+        border: .all(color: theme.colorScheme.outline, width: 1.5),
+        borderRadius: .circular(24),
+      ),
+      padding: .all(20),
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: .min,
+            spacing: 16,
+            children: [
+              if (imageHash != null)
+                ref
+                    .watch(mediaFileProvider(imageHash))
+                    .when(
+                      data: (f) => f == null
+                          ? const SizedBox.shrink()
+                          : ClipRRect(child: Image.file(f, fit: .contain)),
+                      error: (e, st) {
+                        _logger.severe('Failed to load image.', e, st);
+                        return Icon(context.icons.brokenImage);
+                      },
+                      loading: () => CircularProgressIndicator.adaptive(),
+                    ),
+              if (text?.isNotEmpty == true)
+                Text(
+                  text!,
+                  textAlign: .justify,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: .w500,
                   ),
-            if (text?.isNotEmpty == true) Text(text!, textAlign: .justify),
-          ],
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -33,6 +33,8 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
     final currentIndex = cardCount == 0
         ? 0
         : _cardIndex.clamp(0, cardCount - 1);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -51,7 +53,14 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
               child: Column(
                 mainAxisSize: .min,
                 spacing: 12,
-                children: [Icon(context.icons.style), const Text('No cards')],
+                children: [
+                  Icon(
+                    context.icons.style,
+                    size: 56,
+                    color: colors.outlineVariant,
+                  ),
+                  Text('No cards', style: theme.textTheme.titleMedium),
+                ],
               ),
             );
           }
@@ -86,14 +95,20 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
         child: Padding(
           padding: const .all(screenMargin),
           child: Row(
+            spacing: 12,
             children: [
               _actionButton(
+                colors,
                 currentIndex > 0 ? () => _move(-1, cardCount) : null,
+                'Previous',
                 Icon(context.icons.arrowBack),
               ),
               _actionButton(
+                colors,
                 currentIndex < cardCount - 1 ? () => _move(1, cardCount) : null,
+                'Next',
                 Icon(context.icons.arrowForward),
+                iconAlignment: .end,
               ),
             ],
           ),
@@ -102,7 +117,23 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
     );
   }
 
-  Widget _actionButton(Function()? onPressed, Icon icon) => Expanded(
-    child: OutlinedButton(onPressed: onPressed, child: icon),
+  Widget _actionButton(
+    ColorScheme colors,
+    Function()? onPressed,
+    String label,
+    Icon icon, {
+    IconAlignment? iconAlignment,
+  }) => Expanded(
+    child: OutlinedButton.icon(
+      onPressed: onPressed,
+      label: Text(label),
+      icon: icon,
+      iconAlignment: iconAlignment,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        side: BorderSide(color: colors.outline, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: .circular(16)),
+      ),
+    ),
   );
 }

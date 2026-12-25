@@ -56,10 +56,22 @@ class _CardEditorState extends ConsumerState<CardEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return Container(
-      margin: .only(left: screenMargin, right: screenMargin, bottom: 8),
+      margin: .only(left: screenMargin, right: screenMargin, top: screenMargin),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        border: .all(color: colors.outline, width: 1.5),
+        borderRadius: .circular(16),
+      ),
+      clipBehavior: .antiAlias,
       child: ExpansionTile(
-        title: Text('Card #${widget.index + 1}'),
+        title: Text(
+          'Card #${widget.index + 1}',
+          style: theme.textTheme.titleMedium,
+        ),
         trailing: Row(
           mainAxisSize: .min,
           children: [
@@ -92,6 +104,9 @@ class _CardEditorState extends ConsumerState<CardEditor> {
         controlAffinity: .leading,
         initiallyExpanded: true,
         maintainState: true, // Keeps collapsed fields mounted so validation still reaches them.
+        shape: const Border(),
+        collapsedShape: const Border(),
+        childrenPadding: .all(16),
         children: [
           _buildSide(
             labelText: 'Term',
@@ -102,6 +117,7 @@ class _CardEditorState extends ConsumerState<CardEditor> {
             onImageChanged: (hash) =>
                 _setImage(_termKey, () => _card.termImage = hash),
           ),
+          const Padding(padding: .symmetric(vertical: 16), child: Divider()),
           _buildSide(
             labelText: 'Definition',
             heroTag: (_card, 'definition'),
@@ -124,6 +140,8 @@ class _CardEditorState extends ConsumerState<CardEditor> {
     required String? Function() image,
     required ValueChanged<String?> onImageChanged,
   }) => Column(
+    spacing: 12,
+    crossAxisAlignment: .stretch,
     children: [
       ImageField(hash: image(), heroTag: heroTag, onChanged: onImageChanged),
       ClearableTextField(

@@ -88,22 +88,23 @@ class ImageField extends ConsumerWidget {
         leading: Icon(Icons.image_rounded),
         title: Text('Add image'),
         onTap: () => _addImage(context, ref),
+        shape: RoundedRectangleBorder(borderRadius: .circular(8)),
       );
     }
 
     final file = ref.watch(mediaFileProvider(hash!)).value;
-    final colors = Theme.of(context).colorScheme;
 
     return GestureDetector(
       onTap: file == null ? null : () => _openOverlay(context, ref, file),
       child: Hero(
         tag: heroTag,
         child: ClipRRect(
+          borderRadius: .circular(12),
           child: SizedBox(
             height: 140,
             width: .infinity,
             child: file == null
-                ? ColoredBox(color: colors.onSurface)
+                ? ColoredBox(color: Theme.of(context).colorScheme.onSurface)
                 : Image.file(file, fit: .cover),
           ),
         ),
