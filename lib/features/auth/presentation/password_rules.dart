@@ -37,7 +37,7 @@ class PasswordRuleTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
+    final theme = Theme.of(context);
 
     return ListenableBuilder(
       listenable: passwordController,
@@ -48,7 +48,7 @@ class PasswordRuleTiles extends StatelessWidget {
             Builder(
               builder: (_) {
                 final passed = rule.test(passwordController.text);
-                final color = passed ? Colors.green : error;
+                final color = passed ? Colors.green : theme.colorScheme.error;
                 return Row(
                   children: [
                     Icon(
@@ -63,6 +63,7 @@ class PasswordRuleTiles extends StatelessWidget {
                         color: passwordController.text.isNotEmpty
                             ? color
                             : null,
+                        fontSize: theme.textTheme.bodyMedium?.fontSize,
                       ),
                     ),
                   ],

@@ -1,4 +1,4 @@
-import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/validators.dart';
 import 'package:flas_/core/widgets/password_field.dart';
 import 'package:flas_/features/auth/data/auth_notifier.dart';
@@ -60,7 +60,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e'), behavior: .floating));
+            .showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -99,8 +99,11 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         child: Center(
           child: SingleChildScrollView(
             child: Padding(
-              padding: const .all(screenMargin),
-              child: Column(children: [_form(), _actionButtons()]),
+              padding: .all(AppSpacing.extraLarge),
+              child: Column(
+                spacing: AppSpacing.extraLarge,
+                children: [_form(), _actionButtons()],
+              ),
             ),
           ),
         ),
@@ -113,6 +116,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
     child: AutofillGroup(
       child: Column(
         crossAxisAlignment: .stretch,
+        spacing: AppSpacing.medium,
         children: [
           TextFormField(
             controller: _emailController,
@@ -152,6 +156,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
           if (_errorMessage != null)
             Text(
               '$_errorMessage',
+              textAlign: .center,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],
@@ -161,11 +166,15 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
   Widget _actionButtons() => Column(
     crossAxisAlignment: .stretch,
+    spacing: AppSpacing.small,
     children: [
       FilledButton(
         onPressed: _loading ? null : _submit,
         child: _loading
-            ? const SizedBox(child: CircularProgressIndicator.adaptive())
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+              )
             : Text(_isRegister ? 'Register' : 'Sign in'),
       ),
       TextButton(

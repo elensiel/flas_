@@ -15,10 +15,7 @@ class SyncErrorListener extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..removeCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
-            content: Text(syncErrorMessage(failure.error)),
-            behavior: .floating,
-          ),
+          SnackBar(content: Text(syncErrorMessage(failure.error))),
         );
     });
     return child;

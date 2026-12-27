@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/widgets/password_field.dart';
 import 'package:flas_/features/auth/data/auth_service.dart';
 import 'package:flas_/features/auth/presentation/auth_errors.dart';
@@ -36,9 +37,8 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
           .changePassword(_newPasswordController.text);
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(behavior: .floating, content: Text('Password updated.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Password updated.')));
       Navigator.pop(context);
     } on AuthException catch (e) {
       if (mounted) setState(() => _errorMessage = authMessage(e));
@@ -63,11 +63,13 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            padding: .all(AppSpacing.screen),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisSize: .min,
                 crossAxisAlignment: .stretch,
+                spacing: AppSpacing.medium,
                 children: [
                   PasswordField(
                     controller: _newPasswordController,

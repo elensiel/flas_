@@ -1,4 +1,4 @@
-import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/media/provider.dart';
 import 'package:flutter_flip_card/flutter_flip_card.dart';
@@ -29,7 +29,7 @@ class _FlashcardViewState extends ConsumerState<FlashcardView> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const .all(screenMargin),
+      padding: .all(AppSpacing.screen),
       child: GestureDetector(
         onTap: _gestureController.flip,
         child: GestureFlipCard(

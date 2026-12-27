@@ -1,4 +1,5 @@
 import 'package:flas_/core/database/database.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
 import 'package:flas_/features/decks/providers.dart';
@@ -44,7 +45,6 @@ class DeckTile extends ConsumerWidget {
 
     showModalBottomSheet(
       context: context,
-      showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: .min,
@@ -96,22 +96,17 @@ class DeckTile extends ConsumerWidget {
     final colors = theme.colorScheme;
 
     return Card(
-      clipBehavior: .antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: .circular(16),
-        side: BorderSide(color: colors.outline, width: 1.5),
-      ),
       child: InkWell(
         onTap: () => _showActions(context, ref),
         child: Padding(
-          padding: const .all(16),
+          padding: .all(AppSpacing.large),
           child: Row(
             children: [
               // wrapped in Expanded to accommodate the text overflow.
               Expanded(
                 child: Column(
                   crossAxisAlignment: .start,
-                  spacing: 4,
+                  spacing: AppSpacing.extraSmall,
                   children: [
                     Text(
                       deck.name,

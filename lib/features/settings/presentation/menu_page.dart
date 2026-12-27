@@ -11,40 +11,58 @@ class MenuPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authNotifierProvider);
-    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Menu')),
       body: ListView(
         children: [
-          ListTile(
-            leading: Icon(context.icons.person),
-            title: Text(
-              session == null ? 'Sign in' : 'Account',
-              style: TextStyle(fontSize: textTheme.titleLarge?.fontSize),
-            ),
-            subtitle: Text(
-              ref.watch(authNotifierProvider)?.user.email ??
-                  'Sync your decks across devices',
-              style: TextStyle(fontSize: textTheme.titleMedium?.fontSize),
-            ),
+          _tile(
+            context,
+            icon: context.icons.person,
+            title: session == null ? 'Sign in' : 'Account',
+            subtitle: session?.user.email ?? 'Sync your decks across devices',
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => session == null ? AuthPage() : AccountPage(),
+                builder: (_) =>
+                    session == null ? const AuthPage() : const AccountPage(),
               ),
             ),
           ),
-          ListTile(
-            leading: Icon(context.icons.palette),
-            title: Text(
-              'Appearance',
-              style: TextStyle(fontSize: textTheme.titleLarge?.fontSize),
-            ),
+          _tile(
+            context,
+            icon: context.icons.palette,
+            title: 'Appearance',
             onTap: () {},
           ),
         ],
       ),
+    );
+  }
+
+  Widget _tile(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required VoidCallback onTap,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return ListTile(
+      minTileHeight: 72,
+      leading: Icon(icon),
+      title: Text(
+        title,
+        style: TextStyle(fontSize: textTheme.titleLarge?.fontSize),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle,
+              style: TextStyle(fontSize: textTheme.titleMedium?.fontSize),
+            ),
+      onTap: onTap,
     );
   }
 }

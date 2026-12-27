@@ -1,4 +1,4 @@
-import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/domain/deck_form_data.dart';
 import 'package:flas_/features/decks/presentation/card_draft.dart';
@@ -94,12 +94,9 @@ class _DeckBuilderPageState extends ConsumerState<DeckBuilderPage> {
       if (mounted) {
         setState(() => _saving = false);
         _logger.severe('Failed to save deck.', e, st);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Failed to save deck.'),
-            behavior: .floating,
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Failed to save deck.')));
       }
     }
   }
@@ -163,7 +160,7 @@ class _DeckBuilderPageState extends ConsumerState<DeckBuilderPage> {
                     56) +
                 kFloatingActionButtonMargin +
                 MediaQuery.viewPaddingOf(context).bottom +
-                screenMargin,
+                AppSpacing.screen,
           ),
 
           children: [

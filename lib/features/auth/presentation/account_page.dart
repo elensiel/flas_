@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/auth/data/auth_notifier.dart';
 import 'package:flas_/features/auth/data/auth_service.dart';
@@ -45,51 +46,69 @@ class AccountPage extends ConsumerWidget {
       if (session == null) Navigator.of(context).popUntil((r) => r.isFirst);
     });
 
-    final service = ref.watch(authServiceProvider);
-    final errorColor = Theme.of(context).colorScheme.error;
+    final session = ref.watch(authNotifierProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Account')),
       body: SafeArea(
         child: ListView(
           children: [
-            ListTile(
-              leading: Icon(context.icons.email),
-              title: const Text('Email'),
-              subtitle: Text(
-                ref.watch(authNotifierProvider)?.user.email! ?? '',
-              ),
-              trailing: Text(
-                'Change',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
+            _tile(
+              context,
+              icon: context.icons.email,
+              title: 'Email',
+              subtitle: session?.user.email ?? '',
+              trailing: 'Change',
               onTap: () => _changeEmail(context),
             ),
-            ListTile(
-              leading: Icon(context.icons.password),
-              title: const Text('Password'),
-              trailing: Text(
-                'Change',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
+            _tile(
+              context,
+              icon: context.icons.password,
+              title: 'Password',
+              trailing: 'Change',
               onTap: () => _changePassword(context),
             ),
-            Divider(),
-            ListTile(
-              leading: Icon(context.icons.delete, color: errorColor),
-              title: Text(
-                'Delete account',
-                style: TextStyle(color: errorColor),
-              ),
+            const Divider(),
+            _tile(
+              context,
+              icon: context.icons.delete,
+              title: 'Delete account',
+              destructive: true,
+              onTap: () {},
             ),
-            ListTile(
-              leading: Icon(context.icons.logout),
-              title: const Text('Sign out'),
-              onTap: () async => await service.signOut(),
+            _tile(
+              context,
+              icon: context.icons.logout,
+              title: 'Sign out',
+              onTap: () => ref.read(authServiceProvider).signOut(),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _tile(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    String? trailing,
+    bool destructive = false,
+    VoidCallback? onTap,
+  }) {
+    final theme = Theme.of(context);
+    final colors = destructive ? theme.colorScheme.error : null;
+
+    return ListTile(
+      minTileHeight: 64,
+      leading: Icon(icon, color: colors),
+      title: Text(title, style: TextStyle(color: colors)),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      trailing: trailing == null
+          ? null
+          : Text(trailing, style: theme.textTheme.labelLarge),
+      onTap: onTap,
     );
   }
 }

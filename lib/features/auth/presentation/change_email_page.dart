@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/validators.dart';
 import 'package:flas_/features/auth/data/auth_service.dart';
 import 'package:flas_/features/auth/presentation/auth_errors.dart';
@@ -42,7 +43,6 @@ class _ChangeEmailPageState extends ConsumerState<ChangeEmailPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          behavior: .floating,
           content: Text(
             pending
                 ? 'Check your inbox to confirm the new email'
@@ -67,11 +67,13 @@ class _ChangeEmailPageState extends ConsumerState<ChangeEmailPage> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
+            padding: .all(AppSpacing.screen),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisSize: .min,
                 crossAxisAlignment: .stretch,
+                spacing: AppSpacing.medium,
                 children: [
                   TextFormField(
                     controller: _controller,

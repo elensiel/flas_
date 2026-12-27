@@ -1,5 +1,5 @@
-import 'package:flas_/core/constants.dart';
 import 'package:flas_/core/database/database.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/providers.dart';
 import 'package:flas_/features/study/presentation/flashcard_view.dart';
@@ -52,7 +52,7 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
             return Center(
               child: Column(
                 mainAxisSize: .min,
-                spacing: 12,
+                spacing: AppSpacing.medium,
                 children: [
                   Icon(
                     context.icons.style,
@@ -67,7 +67,7 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
 
           final card = cards[currentIndex];
           return Padding(
-            padding: const .all(screenMargin),
+            padding: .all(AppSpacing.screen),
             child: Column(
               children: [
                 Expanded(
@@ -93,18 +93,16 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
 
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const .all(screenMargin),
+          padding: .all(AppSpacing.screen),
           child: Row(
-            spacing: 12,
+            spacing: AppSpacing.medium,
             children: [
               _actionButton(
-                colors,
                 currentIndex > 0 ? () => _move(-1, cardCount) : null,
                 'Previous',
                 Icon(context.icons.arrowBack),
               ),
               _actionButton(
-                colors,
                 currentIndex < cardCount - 1 ? () => _move(1, cardCount) : null,
                 'Next',
                 Icon(context.icons.arrowForward),
@@ -118,7 +116,6 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
   }
 
   Widget _actionButton(
-    ColorScheme colors,
     Function()? onPressed,
     String label,
     Icon icon, {
@@ -129,11 +126,6 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
       label: Text(label),
       icon: icon,
       iconAlignment: iconAlignment,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        side: BorderSide(color: colors.outline, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: .circular(16)),
-      ),
     ),
   );
 }

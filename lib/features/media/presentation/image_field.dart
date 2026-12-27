@@ -34,7 +34,6 @@ class ImageField extends ConsumerWidget {
   Future<void> _addImage(BuildContext context, WidgetRef ref) async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
-      showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: .min,
@@ -85,7 +84,7 @@ class ImageField extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (hash == null) {
       return ListTile(
-        leading: Icon(Icons.image_rounded),
+        leading: Icon(context.icons.image),
         title: Text('Add image'),
         onTap: () => _addImage(context, ref),
         shape: RoundedRectangleBorder(borderRadius: .circular(8)),
@@ -104,7 +103,11 @@ class ImageField extends ConsumerWidget {
             height: 140,
             width: .infinity,
             child: file == null
-                ? ColoredBox(color: Theme.of(context).colorScheme.onSurface)
+                ? ColoredBox(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                  )
                 : Image.file(file, fit: .cover),
           ),
         ),

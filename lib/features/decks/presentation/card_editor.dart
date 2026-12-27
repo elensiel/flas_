@@ -1,4 +1,4 @@
-import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/presentation/card_draft.dart';
 import 'package:flas_/core/widgets/clearable_text_field.dart';
@@ -60,11 +60,15 @@ class _CardEditorState extends ConsumerState<CardEditor> {
     final colors = theme.colorScheme;
 
     return Container(
-      margin: .only(left: screenMargin, right: screenMargin, top: screenMargin),
+      margin: .only(
+        left: AppSpacing.screen,
+        right: AppSpacing.screen,
+        top: AppSpacing.screen,
+      ),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         border: .all(color: colors.outline, width: 1.5),
-        borderRadius: .circular(16),
+        borderRadius: .circular(AppRadius.large),
       ),
       clipBehavior: .antiAlias,
       child: ExpansionTile(
@@ -104,9 +108,6 @@ class _CardEditorState extends ConsumerState<CardEditor> {
         controlAffinity: .leading,
         initiallyExpanded: true,
         maintainState: true, // Keeps collapsed fields mounted so validation still reaches them.
-        shape: const Border(),
-        collapsedShape: const Border(),
-        childrenPadding: .all(16),
         children: [
           _buildSide(
             labelText: 'Term',
@@ -117,7 +118,10 @@ class _CardEditorState extends ConsumerState<CardEditor> {
             onImageChanged: (hash) =>
                 _setImage(_termKey, () => _card.termImage = hash),
           ),
-          const Padding(padding: .symmetric(vertical: 16), child: Divider()),
+          Padding(
+            padding: .symmetric(vertical: AppSpacing.large),
+            child: const Divider(),
+          ),
           _buildSide(
             labelText: 'Definition',
             heroTag: (_card, 'definition'),
@@ -140,7 +144,7 @@ class _CardEditorState extends ConsumerState<CardEditor> {
     required String? Function() image,
     required ValueChanged<String?> onImageChanged,
   }) => Column(
-    spacing: 12,
+    spacing: AppSpacing.medium,
     crossAxisAlignment: .stretch,
     children: [
       ImageField(hash: image(), heroTag: heroTag, onChanged: onImageChanged),

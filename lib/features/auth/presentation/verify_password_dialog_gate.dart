@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/widgets/password_field.dart';
 import 'package:flas_/features/auth/data/auth_service.dart';
 import 'package:flas_/features/auth/presentation/auth_errors.dart';
@@ -48,13 +49,19 @@ class _VerifyPasswordDialogGateState
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return AlertDialog.adaptive(
       title: const Text('User verification'),
       content: Column(
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
+        spacing: AppSpacing.medium,
         children: [
-          const Text('Enter your password to confirm it is you.'),
+          Text(
+            'Enter your password to confirm it is you.',
+            style: theme.textTheme.bodyLarge,
+          ),
           PasswordField(
             controller: _controller,
             validator: (value) => value!.isEmpty ? 'Required' : null,
@@ -63,7 +70,10 @@ class _VerifyPasswordDialogGateState
           if (_errorMessage != null)
             Text(
               '$_errorMessage',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              style: TextStyle(
+                color: theme.colorScheme.error,
+                fontSize: theme.textTheme.bodyLarge?.fontSize,
+              ),
             ),
         ],
       ),

@@ -1,4 +1,4 @@
-import 'package:flas_/core/constants.dart';
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/presentation/deck_builder_page.dart';
 import 'package:flas_/features/decks/presentation/deck_tile.dart';
@@ -18,13 +18,8 @@ class DeckListPage extends ConsumerStatefulWidget {
 }
 
 class _DeckListPageState extends ConsumerState<DeckListPage> {
-  Future<void> _refresh(BuildContext context) =>
-      ref.read(syncServiceProvider).trigger();
-
   @override
   Widget build(BuildContext context) {
-    final decks = ref.watch(decksProvider);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('flas_'),
@@ -43,49 +38,52 @@ class _DeckListPageState extends ConsumerState<DeckListPage> {
       ),
 
       body: RefreshIndicator.adaptive(
-        onRefresh: () => _refresh(context),
-        child: decks.when(
-          data: (data) => data.isEmpty
-              ? CustomScrollView(
-                  slivers: [
-                    SliverFillRemaining(
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: .min,
-                          spacing: 12,
-                          children: [
-                            Icon(context.icons.style),
-                            const Text('No decks yet.'),
-                            FilledButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      const DeckBuilderPage(deckId: null),
+        onRefresh: () => ref.read(syncServiceProvider).trigger(),
+        child: ref
+            .watch(decksProvider)
+            .when(
+              data: (decks) => decks.isEmpty
+                  ? CustomScrollView(
+                      slivers: [
+                        SliverFillRemaining(
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: .min,
+                              spacing: AppSpacing.medium,
+                              children: [
+                                Icon(context.icons.style),
+                                const Text('No decks yet.'),
+                                FilledButton.icon(
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const DeckBuilderPage(deckId: null),
+                                    ),
+                                  ),
+                                  label: const Text('Create'),
+                                  icon: Icon(context.icons.add),
                                 ),
-                              ),
-                              label: const Text('Create'),
-                              icon: Icon(context.icons.add),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: .all(AppSpacing.screen),
+                      itemCount: decks.length,
+                      itemBuilder: (_, int i) => DeckTile(deck: decks[i]),
+                      separatorBuilder: (_, _) =>
+                          SizedBox(height: AppSpacing.medium),
                     ),
-                  ],
-                )
-              : ListView.separated(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const .all(screenMargin),
-                  itemCount: data.length,
-                  itemBuilder: (_, int i) => DeckTile(deck: data[i]),
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                ),
-          error: (e, st) {
-            _logger.severe('Failed to load decks.', e, st);
-            return Center(child: Text('$e'));
-          },
-          loading: () =>
-              const Center(child: CircularProgressIndicator.adaptive()),
-        ),
+              error: (e, st) {
+                _logger.severe('Failed to load decks.', e, st);
+                return Center(child: Text('$e'));
+              },
+              loading: () =>
+                  const Center(child: CircularProgressIndicator.adaptive()),
+            ),
       ),
     );
   }

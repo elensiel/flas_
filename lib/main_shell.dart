@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/decks/presentation/deck_list_page.dart';
 import 'package:flas_/features/settings/presentation/menu_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,8 +26,11 @@ class _MainShellState extends State<MainShell> {
         onDestinationSelected: (int index) =>
             setState(() => currentPageIndex = index),
         destinations: [
-          NavigationDestination(icon: Icon(Icons.style), label: 'Decks'),
-          NavigationDestination(icon: Icon(Icons.menu), label: 'Menu'),
+          NavigationDestination(
+            icon: Icon(context.icons.style),
+            label: 'Decks',
+          ),
+          NavigationDestination(icon: Icon(context.icons.menu), label: 'Menu'),
         ],
       ),
     );

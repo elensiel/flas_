@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/widgets/clearable_text_field.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,9 +15,9 @@ class DeckInfoFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: .all(16),
+      padding: .all(AppSpacing.large),
       child: Column(
-        spacing: 8,
+        spacing: AppSpacing.small,
         children: [
           ClearableTextField(
             controller: name,
