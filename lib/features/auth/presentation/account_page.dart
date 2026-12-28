@@ -1,9 +1,8 @@
-import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/auth/data/auth_notifier.dart';
 import 'package:flas_/features/auth/data/auth_service.dart';
 import 'package:flas_/features/auth/presentation/change_email_page.dart';
-import 'package:flas_/features/auth/presentation/change_password_sheet.dart';
+import 'package:flas_/features/auth/presentation/change_password_page.dart';
 import 'package:flas_/features/auth/presentation/verify_password_dialog_gate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
