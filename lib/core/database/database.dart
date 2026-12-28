@@ -6,7 +6,7 @@ import 'tables.dart';
 
 part 'database.g.dart';
 
-@DriftDatabase(tables: [Decks, Cards, MediaFiles, SyncState])
+@DriftDatabase(tables: [Decks, Cards, MediaFiles, Appearances, SyncState])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'flas_'));
