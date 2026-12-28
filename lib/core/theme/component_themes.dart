@@ -1,3 +1,4 @@
+import 'package:flas_/core/theme/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AppSpacing {
@@ -57,13 +58,21 @@ class ComponentThemes {
   static DividerThemeData divider(ColorScheme colors) =>
       DividerThemeData(color: colors.outlineVariant, space: 1);
 
-  static ExpansionTileThemeData expansionTile(ColorScheme colors) =>
-      ExpansionTileThemeData(
-        iconColor: colors.primary,
-        shape: Border(),
-        collapsedShape: Border(),
-        childrenPadding: .all(AppSpacing.large),
-      );
+  static ExpansionTileThemeData expansionTile(
+    ColorScheme colors,
+    AppMotion motion,
+  ) => ExpansionTileThemeData(
+    iconColor: colors.primary,
+    shape: Border(),
+    collapsedShape: Border(),
+    childrenPadding: .all(AppSpacing.large),
+    expansionAnimationStyle: AnimationStyle(
+      duration: motion.normal,
+      reverseDuration: motion.normal,
+      curve: motion.standard,
+      reverseCurve: motion.standard,
+    ),
+  );
 
   static FilledButtonThemeData filledButton() => FilledButtonThemeData(
     style: FilledButton.styleFrom(

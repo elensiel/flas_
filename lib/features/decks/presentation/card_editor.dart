@@ -1,5 +1,6 @@
 import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
+import 'package:flas_/core/widgets/app_popup_menu_button.dart';
 import 'package:flas_/features/decks/presentation/card_draft.dart';
 import 'package:flas_/core/widgets/clearable_text_field.dart';
 import 'package:flas_/features/media/presentation/image_field.dart';
@@ -83,7 +84,7 @@ class _CardEditorState extends ConsumerState<CardEditor> {
               index: widget.index,
               child: Icon(context.icons.dragHandle),
             ),
-            PopupMenuButton(
+            AppPopupMenuButton(
               icon: Icon(context.icons.moreHoriz),
               itemBuilder: (_) => [
                 PopupMenuItem(

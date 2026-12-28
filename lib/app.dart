@@ -1,5 +1,7 @@
 import 'package:flas_/core/theme/app_theme.dart';
-import 'package:flas_/core/theme/icons.dart';
+import 'package:flas_/core/theme/motion.dart';
+import 'package:flas_/core/theme/typography.dart';
+import 'package:flas_/features/appearance/providers.dart';
 import 'package:flas_/features/auth/data/auth_notifier.dart';
 import 'package:flas_/features/sync/presentation/sync_error_listener.dart';
 import 'package:flas_/features/sync/providers.dart';
@@ -39,11 +41,26 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       if (session != null) ref.read(syncServiceProvider).trigger();
     });
 
-    AppIcons icons = .rounded;
+    final appearance = ref.watch(appearanceProvider);
+    final fontFamily = AppFonts.byId(appearance.fontId).family;
+    final icons = appearance.iconSet.icons;
+    final motion = AppMotion(scale: appearance.motion.scale);
 
     return MaterialApp(
-      theme: AppTheme.build(brightness: .light, icons: icons),
-      darkTheme: AppTheme.build(brightness: .dark, icons: icons),
+      theme: AppTheme.build(
+        brightness: .light,
+        fontFamily: fontFamily,
+        icons: icons,
+        motion: motion,
+      ),
+      darkTheme: AppTheme.build(
+        brightness: .dark,
+        fontFamily: fontFamily,
+        icons: icons,
+        motion: motion,
+      ),
+      themeMode: appearance.themeMode,
+      themeAnimationDuration: motion.normal,
       home: const SyncErrorListener(child: MainShell()),
     );
   }

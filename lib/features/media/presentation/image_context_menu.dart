@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flas_/core/theme/component_themes.dart';
 import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/media/presentation/staggered_tile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,12 +31,12 @@ class ImageContextMenu extends StatelessWidget {
               child: Column(
                 mainAxisSize: .min,
                 crossAxisAlignment: .stretch,
-                spacing: 16,
+                spacing: AppSpacing.large,
                 children: [
                   Hero(
                     tag: heroTag,
                     child: ClipRRect(
-                      borderRadius: .circular(12),
+                      borderRadius: .circular(AppRadius.medium),
                       child: Image.file(file, fit: .cover),
                     ),
                   ),
@@ -76,7 +77,7 @@ class _ActionsMenu extends StatelessWidget {
     return Card(
       margin: .zero,
       clipBehavior: .antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: .circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: .circular(AppRadius.large)),
       child: Column(
         mainAxisSize: .min,
         children: [

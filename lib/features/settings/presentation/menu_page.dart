@@ -1,4 +1,5 @@
 import 'package:flas_/core/theme/theme_context.dart';
+import 'package:flas_/features/appearance/presentation/appearance_page.dart';
 import 'package:flas_/features/auth/data/auth_notifier.dart';
 import 'package:flas_/features/auth/presentation/account_page.dart';
 import 'package:flas_/features/auth/presentation/auth_page.dart';
@@ -33,7 +34,10 @@ class MenuPage extends ConsumerWidget {
             context,
             icon: context.icons.palette,
             title: 'Appearance',
-            onTap: () {},
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AppearancePage()),
+            ),
           ),
         ],
       ),

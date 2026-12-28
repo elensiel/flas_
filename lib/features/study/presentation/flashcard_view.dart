@@ -34,6 +34,7 @@ class _FlashcardViewState extends ConsumerState<FlashcardView> {
         onTap: _gestureController.flip,
         child: GestureFlipCard(
           controller: _gestureController,
+          animationDuration: context.motion.normal,
           frontWidget: _side(widget.termImage, widget.termText),
           backWidget: _side(widget.definitionImage, widget.definitionText),
         ),
@@ -48,14 +49,14 @@ class _FlashcardViewState extends ConsumerState<FlashcardView> {
       width: .infinity,
       decoration: BoxDecoration(
         border: .all(color: theme.colorScheme.outline, width: 1.5),
-        borderRadius: .circular(24),
+        borderRadius: .circular(AppRadius.extraLarge),
       ),
       padding: .all(20),
       child: Center(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: .min,
-            spacing: 16,
+            spacing: AppSpacing.large,
             children: [
               if (imageHash != null)
                 ref

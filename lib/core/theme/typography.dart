@@ -10,7 +10,7 @@ class AppFonts {
   const AppFonts._();
 
   static const all = [
-    FontEntry(id: 'fredoka', label: 'fredoka', family: 'Fredoka'),
+    FontEntry(id: 'fredoka', label: 'Fredoka', family: 'Fredoka'),
     FontEntry(id: 'system', label: 'System'),
   ];
 
