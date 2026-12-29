@@ -13,7 +13,7 @@ class CardRepository {
   Stream<List<Flashcard>> watchCards(String deckId) =>
       (db.select(db.cards)
             ..where((c) => c.deckId.equals(deckId) & c.deletedAt.isNull())
-            ..orderBy([(c) => .asc(c.position)]))
+            ..orderBy([(c) => .asc(c.position), (c) => .asc(c.id)]))
           .watch();
 
   Stream<int> watchCardCount(String deckId) {
@@ -53,7 +53,7 @@ class CardRepository {
   Future<List<Flashcard>> readCards(String deckId) =>
       (db.select(db.cards)
             ..where((c) => c.deckId.equals(deckId) & c.deletedAt.isNull())
-            ..orderBy([(c) => .asc(c.position)]))
+            ..orderBy([(c) => .asc(c.position), (c) => .asc(c.id)]))
           .get();
 
   Future<void> updateCard(
