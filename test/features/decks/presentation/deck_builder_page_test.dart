@@ -303,6 +303,23 @@ void main() {
       verify(() => _sync.trigger()).called(1);
     });
 
+    // Offline, a sync attempt can hang until the network gives up. The deck
+    // is already saved locally, so the page must not wait for it.
+    testApp('a sync that never finishes does not hold up the save', (
+      tester,
+      db,
+    ) async {
+      when(() => _sync.trigger()).thenAnswer((_) => Completer<void>().future);
+      await _openNew(tester, db);
+      await _enter(tester, 'Name', 'Spanish');
+      await _fillCard(tester, term: 'hola', definition: 'hello');
+
+      await _saveAndClose(tester);
+
+      expect(await _decks(tester, db), hasLength(1));
+      expect(find.byType(DeckBuilderPage), findsNothing);
+    });
+
     testApp('saves several cards in order', (tester, db) async {
       await _openNew(tester, db);
       await _enter(tester, 'Name', 'Spanish');
@@ -433,6 +450,10 @@ void main() {
       verify(() => _sync.trigger()).called(1);
     });
 
+    // The image hashes have no file in the media table, which is the state of
+    // a pulled card whose image has not downloaded yet. Both cards have text
+    // on one side only, so the page only closes if an image-only side counts
+    // as filled in.
     testApp('saving without changing anything writes nothing', (
       tester,
       db,
@@ -459,11 +480,13 @@ void main() {
 
       await _saveAndClose(tester);
 
+      expect(find.byType(DeckBuilderPage), findsNothing);
       final deck = (await _decks(tester, db)).single;
       expect(deck.updatedAt, 1);
       expect(deck.dirty, isFalse);
       final cards = await _allCards(tester, db);
       expect(cards.every((c) => c.updatedAt == 1 && !c.dirty), isTrue);
+      expect(cards.map((c) => c.termText), unorderedEquals([null, 'dog']));
     });
 
     testApp('a removed card is deleted on save and the rest move up', (
@@ -508,6 +531,25 @@ void main() {
       expect(cards.last.position, 2);
     });
 
+    // Swapping must edit the card in place. A lost id would insert a copy and
+    // leave the original behind.
+    testApp('swapping an existing card keeps its id and exchanges its sides', (
+      tester,
+      db,
+    ) async {
+      final seed = await _seed(tester, db);
+      await _openEdit(tester, db, seed.deckId);
+
+      await _openCardMenu(tester, 0, 'Swap');
+      await _saveAndClose(tester);
+
+      final cards = await _liveCards(tester, db, seed.deckId);
+      expect(cards.map((c) => c.id), seed.cardIds);
+      expect(cards[0].termText, 'definition 0');
+      expect(cards[0].definitionText, 'term 0');
+      expect(cards[1].termText, 'term 1');
+    });
+
     // Moving one place is what catches an off-by-one in the reorder callback.
     testApp('moving a card down one place saves the new order', (
       tester,
@@ -515,6 +557,8 @@ void main() {
     ) async {
       final seed = await _seed(tester, db, cards: 3);
       await _openEdit(tester, db, seed.deckId);
+
+      expect(find.byIcon(AppIcons.rounded.dragHandle), findsNWidgets(3));
 
       // onReorderItem receives the index after the dragged item is removed,
       // so moving the first card below the second is (0, 1).
@@ -552,30 +596,6 @@ void main() {
       final cards = await _liveCards(tester, db, seed.deckId);
       expect(cards.map((c) => c.id), seed.cardIds);
       verifyNever(() => _sync.trigger());
-    });
-
-    testApp('a side with only an image counts as filled in', (
-      tester,
-      db,
-    ) async {
-      final deckId = await tester.runReal(() async {
-        final id = await DeckRepository(db: db).createDeck('Pictures', null);
-        await CardRepository(db: db).createCard(
-          id,
-          position: 0,
-          termImage: 'hash-1',
-          definitionText: 'a cat',
-        );
-        return id;
-      });
-      await _openEdit(tester, db, deckId);
-
-      await _saveAndClose(tester);
-
-      expect(find.byType(DeckBuilderPage), findsNothing);
-      final card = (await _liveCards(tester, db, deckId)).single;
-      expect(card.termText, isNull);
-      expect(card.termImage, 'hash-1');
     });
 
     // The next two happen when a sync pulls a deletion while the builder is open.

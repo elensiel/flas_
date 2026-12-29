@@ -69,11 +69,7 @@ void main() {
       expect(deck.updatedAt, inInclusiveRange(before, after));
     });
 
-    test('stores a missing description as null', () async {
-      final id = await repo.createDeck('No description', null);
-      expect((await rawDeck(id)).description, isNull);
-    });
-
+    // Two devices can each create "Spanish" while offline.
     test('allows two decks with the same name', () async {
       final a = await repo.createDeck('Spanish', null);
       final b = await repo.createDeck('Spanish', null);
@@ -84,17 +80,12 @@ void main() {
   });
 
   group('readDeck', () {
-    test('returns a live deck', () async {
+    test('returns a live deck, and null for unknown or deleted ones', () async {
       final id = await repo.createDeck('A', null);
+
       expect((await repo.readDeck(id))?.name, 'A');
-    });
-
-    test('returns null for an unknown id', () async {
       expect(await repo.readDeck('no-such-deck'), isNull);
-    });
 
-    test('returns null for a soft-deleted deck', () async {
-      final id = await repo.createDeck('A', null);
       await repo.deleteDeck(id);
 
       expect(await repo.readDeck(id), isNull);
@@ -136,6 +127,23 @@ void main() {
       final deck = await rawDeck(b);
       expect(deck.name, 'B');
       expect(deck.description, 'b description');
+      expect(deck.updatedAt, 1);
+      expect(deck.dirty, isFalse);
+    });
+
+    // A sync pulled the deletion while an edit was open. The tombstone must
+    // stay as pulled, not be revived or marked dirty again.
+    test('does not modify or resurrect a deleted deck', () async {
+      final id = await repo.createDeck('A', null);
+      await repo.deleteDeck(id);
+      await freeze();
+
+      await repo.updateDeck(id, 'renamed', 'x');
+
+      final deck = await rawDeck(id);
+      expect(deck.name, 'A');
+      expect(deck.description, isNull);
+      expect(deck.deletedAt, 1);
       expect(deck.updatedAt, 1);
       expect(deck.dirty, isFalse);
     });
@@ -193,7 +201,9 @@ void main() {
       expect(card.dirty, isFalse);
     });
 
-    test('keeps tombstones of cards removed earlier', () async {
+    // A moved timestamp would push the tombstone again and overwrite the
+    // server's copy of when the card was deleted.
+    test('keeps the tombstones of cards removed earlier', () async {
       final id = await repo.createDeck('A', null);
       final removed = await seedCard(id, position: 0);
       final kept = await seedCard(id, position: 1);
@@ -263,6 +273,7 @@ void main() {
       expect((await repo.watchDecks().first).map((d) => d.name), ['A', 'C']);
     });
 
+    // Pulled rows reach the screen only through this stream.
     test('emits again after create, update and delete', () async {
       final emissions = <List<String>>[];
       final sub = repo

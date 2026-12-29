@@ -343,6 +343,37 @@ void main() {
       expect(after[2].updatedAt, 1);
     });
 
+    // A new card dragged into the middle moves every card after it, and those
+    // positions have to be marked dirty or the new order never syncs.
+    test(
+      'a new card inserted in the middle shifts the cards after it',
+      () async {
+        final s = await seed(cards: 3);
+        final cards = await cardRepo.readCards(s.deckId);
+        await freeze();
+
+        await service.update(
+          s.deckId,
+          form(
+            cards: [
+              fromRow(cards[0]),
+              card(term: 'new'),
+              fromRow(cards[1]),
+              fromRow(cards[2]),
+            ],
+          ),
+        );
+
+        final after = await cardRepo.readCards(s.deckId);
+        expect(after.map((c) => c.termText), ['t0', 'new', 't1', 't2']);
+        expect(after.map((c) => c.position), [0, 1, 2, 3]);
+        expect(after[0].dirty, isFalse);
+        expect(after[0].updatedAt, 1);
+        expect(after[2].dirty, isTrue);
+        expect(after[3].dirty, isTrue);
+      },
+    );
+
     test('removing a card tombstones it and closes the gap', () async {
       final s = await seed(cards: 3);
       final cards = await cardRepo.readCards(s.deckId);

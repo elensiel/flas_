@@ -77,22 +77,6 @@ void main() {
       expect(card.dirty, isTrue);
       expect(card.updatedAt, inInclusiveRange(before, after));
     });
-
-    test('an image-only side stores null text', () async {
-      final deckId = await seedDeck();
-
-      final id = await repo.createCard(
-        deckId,
-        position: 0,
-        termImage: 'hash',
-        definitionText: 'a cat',
-      );
-
-      final card = await rawCard(id);
-      expect(card.termText, isNull);
-      expect(card.termImage, 'hash');
-      expect(card.definitionImage, isNull);
-    });
   });
 
   group('readCards', () {
@@ -189,6 +173,25 @@ void main() {
       expect(card.updatedAt, 1);
       expect(card.dirty, isFalse);
     });
+
+    // A sync pulled the deletion while an edit was open. The tombstone must
+    // stay as pulled, not be revived or marked dirty again.
+    test('does not modify or resurrect a deleted card', () async {
+      final deckId = await seedDeck();
+      final id = await seedCard(deckId, position: 0, term: 'original');
+      await repo.deleteCard(id);
+      await freeze();
+
+      await repo.updateCard(id, position: 9, termText: 'zombie');
+
+      final card = await rawCard(id);
+      expect(card.termText, 'original');
+      expect(card.position, 0);
+      expect(card.deletedAt, 1);
+      expect(card.updatedAt, 1);
+      expect(card.dirty, isFalse);
+      expect(await repo.readCards(deckId), isEmpty);
+    });
   });
 
   group('deleteCard', () {
@@ -218,6 +221,22 @@ void main() {
       expect(card.updatedAt, 1);
       expect(card.dirty, isFalse);
     });
+
+    // A moved timestamp would push the tombstone again and overwrite the
+    // server's copy of when the card was deleted.
+    test('deleting an already deleted card keeps its tombstone', () async {
+      final deckId = await seedDeck();
+      final id = await seedCard(deckId);
+      await repo.deleteCard(id);
+      await freeze();
+
+      await repo.deleteCard(id);
+
+      final card = await rawCard(id);
+      expect(card.deletedAt, 1);
+      expect(card.updatedAt, 1);
+      expect(card.dirty, isFalse);
+    });
   });
 
   group('watchCards', () {
@@ -233,6 +252,7 @@ void main() {
       expect(cards.map((c) => c.termText), ['a', 'c']);
     });
 
+    // Pulled rows reach the study screen only through this stream.
     test('emits again after create, move, edit and delete', () async {
       final deckId = await seedDeck();
       final emissions = <List<String?>>[];
@@ -333,6 +353,43 @@ void main() {
       expect(emissions.last, 0);
 
       await sub.cancel();
+    });
+  });
+
+  // Two devices adding a card to the same deck offline give both cards the
+  // same position. Fixed ids make the expected order known.
+  group('cards sharing a position', () {
+    Future<String> seedTiedCards() async {
+      final deckId = await seedDeck();
+      for (final (id, position) in [('c', 1), ('z', 0), ('b', 1), ('a', 1)]) {
+        await db
+            .into(db.cards)
+            .insert(
+              CardsCompanion.insert(
+                id: id,
+                deckId: deckId,
+                position: position,
+                updatedAt: 1,
+              ),
+            );
+      }
+      return deckId;
+    }
+
+    test('readCards orders by position, then id', () async {
+      final deckId = await seedTiedCards();
+
+      final cards = await repo.readCards(deckId);
+
+      expect(cards.map((c) => c.id), ['z', 'a', 'b', 'c']);
+    });
+
+    test('watchCards orders by position, then id', () async {
+      final deckId = await seedTiedCards();
+
+      final cards = await repo.watchCards(deckId).first;
+
+      expect(cards.map((c) => c.id), ['z', 'a', 'b', 'c']);
     });
   });
 }

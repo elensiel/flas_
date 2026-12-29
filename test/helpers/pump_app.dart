@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/database/provider.dart';
 import 'package:flas_/core/theme/app_theme.dart';
+import 'package:flas_/core/theme/icons.dart';
 import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flas_/features/sync/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,7 +55,10 @@ Future<void> pumpApp(
         ...overrides,
       ],
       child: MaterialApp(
-        theme: AppTheme.build(brightness: Brightness.light),
+        theme: AppTheme.build(
+          brightness: Brightness.light,
+          icons: AppIcons.rounded,
+        ),
         home: asPushedRoute ? _PushedHome(child: home) : home,
       ),
     ),
