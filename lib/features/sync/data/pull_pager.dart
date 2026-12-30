@@ -26,8 +26,10 @@ Future<PullBatch> pullAll(
   int pageSize = 1000,
 }) async {
   final start = decodeCursor(cursor);
-  final decks = await _drain(fetch, 'decks', start['decks'], pageSize);
+  // A deck is pushed before its cards, so querying decks last always includes
+  // the deck of any fetched card.
   final cards = await _drain(fetch, 'cards', start['cards'], pageSize);
+  final decks = await _drain(fetch, 'decks', start['decks'], pageSize);
 
   return PullBatch(
     decks: decks.rows.map(SyncMapper.deckFromJson).toList(),
