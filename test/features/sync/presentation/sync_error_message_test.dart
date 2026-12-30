@@ -3,23 +3,29 @@ import 'dart:io';
 
 import 'package:flas_/features/sync/presentation/sync_error_message.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  const offline =
-      'No connection. Your changes will sync when you are back online.';
-
-  test('network failures get the short offline message', () {
-    expect(syncErrorMessage(const SocketException('x')), offline);
-    expect(syncErrorMessage(TimeoutException('x')), offline);
-    expect(
-      syncErrorMessage(AuthRetryableFetchException(message: 'x')),
-      offline,
-    );
+  test('every network failure gets the offline message', () {
+    for (final error in [
+      const SocketException('x'),
+      TimeoutException('x'),
+      ClientException('x'),
+      AuthRetryableFetchException(message: 'x'),
+    ]) {
+      expect(
+        syncErrorMessage(error),
+        startsWith('No connection.'),
+        reason: '${error.runtimeType}',
+      );
+    }
   });
 
-  test('other errors show their own text', () {
-    expect(syncErrorMessage(StateError('boom')), contains('boom'));
-    expect(syncErrorMessage(StateError('boom')), startsWith('Sync failed: '));
+  test('a server rejection is not reported as being offline', () {
+    final message = syncErrorMessage(const PostgrestException(message: 'boom'));
+
+    expect(message, startsWith('Sync failed: '));
+    expect(message, contains('boom'));
   });
 }

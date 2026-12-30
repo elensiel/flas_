@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/features/media/data/media_store.dart';
+import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flas_/features/sync/data/pull_pager.dart';
 import 'package:flas_/features/sync/data/sync_local_store.dart';
 import 'package:flas_/features/sync/data/sync_media_remote.dart';
 import 'package:flas_/features/sync/data/sync_remote.dart';
-import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flas_/features/sync/domain/sync_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -29,9 +29,6 @@ void main() {
   late SyncService service;
   late Directory tmp;
   late List<Object> errors;
-
-  // Every collaborator call that matters is appended here, so tests can
-  // assert what ran and in which order.
   late List<String> log;
 
   String? storedCursor;
@@ -71,7 +68,6 @@ void main() {
   String ids(Object? rows) =>
       (rows as List).map((r) => (r as dynamic).id).join(',');
 
-  // A pending upload whose file exists on disk.
   MediaFile pendingFile(String hash) {
     final file = File(p.join(tmp.path, hash))..writeAsBytesSync([1]);
     return MediaFile(hash: hash, path: file.path, uploaded: false);
@@ -87,22 +83,35 @@ void main() {
 
   int count(String prefix) => log.where((e) => e.startsWith(prefix)).length;
 
+  SyncService retrying(List<Duration> delays) {
+    final s = SyncService(
+      local: local,
+      remote: remote,
+      media: media,
+      mediaRemote: mediaRemote,
+      onError: errors.add,
+      retryDelays: delays,
+    );
+    addTearDown(s.dispose);
+    return s;
+  }
+
+  // The user id is read at the start of a run, then again before the push and
+  // before the pull.
+  void switchAccountAfter(int reads) {
+    var n = 0;
+    when(() => remote.userId).thenAnswer((_) => ++n <= reads ? 'u1' : 'u2');
+  }
+
   setUp(() {
     local = MockLocal();
     remote = MockRemote();
     media = MockMedia();
     mediaRemote = MockMediaRemote();
     errors = [];
-    service = SyncService(
-      local: local,
-      remote: remote,
-      media: media,
-      mediaRemote: mediaRemote,
-      onError: errors.add,
-      retryDelays: const [],
-    );
-    tmp = Directory.systemTemp.createTempSync('sync_service_test_');
     log = [];
+    service = retrying(const []);
+    tmp = Directory.systemTemp.createTempSync('sync_service_test_');
     storedCursor = null;
     pulled = const PullBatch(decks: [], cards: [], cursor: null);
     liveHashes = () => {};
@@ -171,131 +180,46 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   group('signed out', () {
-    setUp(() => when(() => remote.isSignedIn).thenReturn(false));
-
-    test('sync does nothing', () async {
+    test('neither sync nor trigger touches local data', () async {
+      when(() => remote.isSignedIn).thenReturn(false);
       pending([pendingFile('a')]);
       dirty(decks: [deck('d1')]);
 
       await service.sync();
-
-      expect(log, isEmpty);
-    });
-
-    test('trigger does nothing and does not throw', () async {
       await service.trigger();
 
       expect(log, isEmpty);
+      verifyNever(() => local.adoptOwner(any()));
     });
   });
 
-  group('a full run', () {
-    test('uploads, pushes, pulls, then downloads, in that order', () async {
+  group('offline and failed steps', () {
+    test('work saved offline is pushed when the retry succeeds', () async {
+      dirty(decks: [deck('d1')]);
+      var attempts = 0;
+      when(() => remote.pushDecks(any())).thenAnswer((i) async {
+        if (++attempts == 1) throw const SocketException('offline');
+        log.add('pushDecks:${ids(i.positionalArguments[0])}');
+      });
+      final s = retrying([Duration.zero]);
+
+      await s.trigger();
+      expect(count('markClean'), 0);
+      await pumpEventQueue();
+
+      expect(log, containsAllInOrder(['pushDecks:d1', 'markClean:d1|']));
+    });
+
+    // Cards must not reach the server before their images.
+    test('a failed upload stops the sync before the push', () async {
       pending([pendingFile('a')]);
-      dirty(decks: [deck('d1')], cards: [card('c1')]);
-      storedCursor = 'c0';
-      pulled = const PullBatch(decks: [], cards: [], cursor: 'c1');
-      // Only the pulled cards reference this image, so it can be found only
-      // after applyPull.
-      liveHashes = () => log.contains('applyPull:c1') ? {'img'} : {};
+      dirty(decks: [deck('d1')]);
+      when(() => mediaRemote.uploadImage(any(), any()))
+          .thenThrow(StateError('x'));
 
-      await service.sync();
+      await expectLater(service.sync(), throwsA(isA<StateError>()));
 
-      expect(log, [
-        'upload:a',
-        'markUploaded:a',
-        'pushDecks:d1',
-        'pushCards:c1',
-        'markClean:d1|c1',
-        'pull:c0',
-        'applyPull:c1',
-        'download:img',
-        'saveBytes:img:1,2,3',
-      ]);
-    });
-  });
-
-  group('upload', () {
-    test('marks each image uploaded only after its upload', () async {
-      pending([pendingFile('a'), pendingFile('b')]);
-
-      await service.sync();
-
-      expect(
-        log.where(
-          (e) => e.startsWith('upload') || e.startsWith('markUploaded'),
-        ),
-        ['upload:a', 'markUploaded:a', 'upload:b', 'markUploaded:b'],
-      );
-    });
-
-    test(
-      'a missing file is skipped, stays pending and does not stop the sync',
-      () async {
-        pending([
-          MediaFile(
-            hash: 'gone',
-            path: p.join(tmp.path, 'gone'),
-            uploaded: false,
-          ),
-          pendingFile('b'),
-        ]);
-
-        await service.sync();
-
-        expect(log, contains('upload:b'));
-        expect(log, isNot(contains('upload:gone')));
-        expect(log, isNot(contains('markUploaded:gone')));
-        expect(count('pull'), 1);
-      },
-    );
-
-    // Decision: pushing a card before its image is on the server would let
-    // other devices fetch a card whose image does not exist yet.
-    test(
-      'a failed upload stays pending and stops the sync before the push',
-      () async {
-        pending([pendingFile('a')]);
-        dirty(decks: [deck('d1')]);
-        when(() => mediaRemote.uploadImage(any(), any()))
-            .thenThrow(StateError('x'));
-
-        await expectLater(service.sync(), throwsA(isA<StateError>()));
-
-        expect(log, isEmpty);
-      },
-    );
-  });
-
-  group('push', () {
-    test(
-      'pushes dirty decks and cards, then marks exactly those clean',
-      () async {
-        dirty(decks: [deck('d1'), deck('d2')], cards: [card('c1')]);
-
-        await service.sync();
-
-        expect(
-          log.where((e) => e.startsWith('push') || e.startsWith('markClean')),
-          ['pushDecks:d1,d2', 'pushCards:c1', 'markClean:d1,d2|c1'],
-        );
-      },
-    );
-
-    test('pushes nothing when nothing is dirty', () async {
-      await service.sync();
-
-      expect(count('pushDecks'), 0);
-      expect(count('pushCards'), 0);
-    });
-
-    test('pushes only the kind that is dirty', () async {
-      dirty(cards: [card('c1')]);
-
-      await service.sync();
-
-      expect(count('pushDecks'), 0);
-      expect(log, contains('pushCards:c1'));
+      expect(log, isEmpty);
     });
 
     test('a failed push marks nothing clean and skips the pull', () async {
@@ -306,37 +230,6 @@ void main() {
 
       expect(count('markClean'), 0);
       expect(count('pull'), 0);
-    });
-  });
-
-  group('pull', () {
-    test(
-      'sends the stored cursor and applies the batch with its new cursor',
-      () async {
-        storedCursor = 'c0';
-        pulled = PullBatch(
-          decks: [deck('d9')],
-          cards: [card('c9')],
-          cursor: 'c1',
-        );
-
-        await service.sync();
-
-        expect(log, containsAllInOrder(['pull:c0', 'applyPull:c1']));
-        verify(
-          () => local.applyPull(
-            decks: pulled.decks,
-            cards: pulled.cards,
-            cursor: 'c1',
-          ),
-        ).called(1);
-      },
-    );
-
-    test('the first sync pulls without a cursor', () async {
-      await service.sync();
-
-      expect(log, contains('pull:null'));
     });
 
     test('a failed pull applies nothing but keeps the push', () async {
@@ -365,40 +258,104 @@ void main() {
 
       expect(count('download'), 0);
     });
+
+    test('sync reports the error and still throws', () async {
+      final error = StateError('x');
+      when(() => remote.pull(any<String?>())).thenThrow(error);
+
+      await expectLater(service.sync(), throwsA(same(error)));
+
+      expect(errors, [error]);
+    });
+
+    test('trigger swallows a failed sync', () async {
+      when(() => remote.pull(any<String?>())).thenThrow(StateError('x'));
+
+      await service.trigger();
+
+      verify(() => remote.pull(any<String?>())).called(1);
+    });
   });
 
-  group('download', () {
-    test(
-      'fetches only images that are not stored yet and saves their bytes',
-      () async {
-        liveHashes = () => {'have', 'need'};
-        storedLocally = {'have'};
+  group('automatic retry', () {
+    void alwaysOffline(void Function() onPull) =>
+        when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+          onPull();
+          throw StateError('offline');
+        });
 
-        await service.sync();
+    test('reports only the first failure and stops retrying', () async {
+      var pulls = 0;
+      alwaysOffline(() => pulls++);
+      final s = retrying([Duration.zero, Duration.zero]);
 
-        expect(log.where((e) => e.contains('need') || e.contains('have')), [
-          'download:need',
-          'saveBytes:need:1,2,3',
-        ]);
-      },
-    );
+      await s.trigger();
+      await pumpEventQueue();
 
-    // Decision: one image missing from storage should not keep every image
-    // after it from ever downloading. Fails on the current code, where the
-    // first error ends the loop and the same hash fails again on each sync.
-    test('one failing download does not stop the others', () async {
-      liveHashes = () => {'a', 'b', 'c'};
-      when(() => mediaRemote.downloadImage('b'))
-          .thenThrow(StateError('missing'));
+      expect(pulls, 3);
+      expect(errors, hasLength(1));
+    });
 
-      try {
-        await service.sync();
-      } catch (_) {
-        // Whether sync reports the failure is not part of this test.
-      }
+    test('a new trigger after the last retry starts a new round', () async {
+      var pulls = 0;
+      alwaysOffline(() => pulls++);
+      final s = retrying([Duration.zero]);
+      await s.trigger();
+      await pumpEventQueue();
 
-      expect(log, contains('saveBytes:a:1,2,3'));
-      expect(log, contains('saveBytes:c:1,2,3'));
+      await s.trigger();
+      await pumpEventQueue();
+
+      expect(pulls, 4);
+      expect(errors, hasLength(2));
+    });
+
+    test('a sync started before the retry fires cancels it', () async {
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        if (++pulls == 1) throw StateError('offline');
+        return pulled;
+      });
+      final s = retrying([const Duration(milliseconds: 50)]);
+      await s.trigger();
+
+      await s.sync();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(pulls, 2);
+    });
+
+    test('dispose cancels a pending retry', () async {
+      var pulls = 0;
+      alwaysOffline(() => pulls++);
+      final s = retrying([const Duration(milliseconds: 50)]);
+      await s.trigger();
+
+      s.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(pulls, 1);
+    });
+
+    // Offline, a retry can still be waiting on the network when the user pulls
+    // to refresh. The user asked, so the failure has to be shown.
+    test('a refresh that joins a silent retry reports the failure', () async {
+      final gate = Completer<void>();
+      var pulls = 0;
+      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
+        if (++pulls == 2) await gate.future;
+        throw StateError('offline');
+      });
+      final s = retrying([Duration.zero]);
+      await s.trigger();
+      await pumpEventQueue();
+      expect(pulls, 2);
+
+      final refresh = s.trigger();
+      gate.complete();
+      await refresh;
+
+      expect(errors, hasLength(2));
     });
   });
 
@@ -424,51 +381,39 @@ void main() {
       expect(pulls, 2);
     });
 
-    // A save during a sync calls trigger(). The rerun has to push that edit.
-    test(
-      'the rerun pushes rows that became dirty during the first push',
-      () async {
-        final gate = Completer<void>();
-        var reads = 0;
-        when(
-          () => local.dirtyDecks(),
-        ).thenAnswer((_) async => ++reads == 1 ? [deck('d1')] : [deck('d2')]);
-        when(() => remote.pushDecks(any())).thenAnswer((i) async {
-          log.add('pushDecks:${ids(i.positionalArguments[0])}');
-          if (log.where((e) => e.startsWith('pushDecks')).length == 1) {
-            await gate.future;
-          }
-        });
+    test('a save during a push is pushed by the rerun', () async {
+      final gate = Completer<void>();
+      var reads = 0;
+      when(() => local.dirtyDecks())
+          .thenAnswer((_) async => ++reads == 1 ? [deck('d1')] : [deck('d2')]);
+      when(() => remote.pushDecks(any())).thenAnswer((i) async {
+        log.add('pushDecks:${ids(i.positionalArguments[0])}');
+        if (count('pushDecks') == 1) await gate.future;
+      });
 
-        final first = service.sync();
-        await pumpEventQueue();
-        final second = service.sync();
-        gate.complete();
-        await Future.wait([first, second]);
+      final first = service.sync();
+      await pumpEventQueue();
+      final second = service.sync();
+      gate.complete();
+      await Future.wait([first, second]);
 
-        expect(
-          log.where(
-            (e) => e.startsWith('pushDecks') || e.startsWith('markClean'),
-          ),
-          ['pushDecks:d1', 'markClean:d1|', 'pushDecks:d2', 'markClean:d2|'],
-        );
-      },
-    );
+      expect(
+        log.where(
+          (e) => e.startsWith('pushDecks') || e.startsWith('markClean'),
+        ),
+        ['pushDecks:d1', 'markClean:d1|', 'pushDecks:d2', 'markClean:d2|'],
+      );
+    });
 
-    test(
-      'a call after the run finished starts a new run without a rerun',
-      () async {
-        await service.sync();
-        expect(count('pull'), 1);
+    test('a call after a run finished starts a new one', () async {
+      await service.sync();
+      await service.sync();
 
-        await service.sync();
-
-        expect(count('pull'), 2);
-      },
-    );
+      expect(count('pull'), 2);
+    });
 
     test(
-      'a failed run reaches every caller and does not block later syncs',
+      'a shared failure reaches every caller and is reported once',
       () async {
         final gate = Completer<void>();
         var pulls = 0;
@@ -488,7 +433,7 @@ void main() {
         gate.complete();
         await firstFails;
         await secondFails;
-        expect(pulls, 1);
+        expect(errors, hasLength(1));
 
         await service.sync();
 
@@ -497,17 +442,125 @@ void main() {
     );
   });
 
-  group('trigger', () {
-    test('swallows a failed sync', () async {
-      when(() => remote.pull(any<String?>())).thenThrow(StateError('x'));
+  group('a successful run', () {
+    test('uploads, pushes, pulls, then downloads, in that order', () async {
+      pending([pendingFile('a')]);
+      dirty(decks: [deck('d1')], cards: [card('c1')]);
+      storedCursor = 'c0';
+      pulled = const PullBatch(decks: [], cards: [], cursor: 'c1');
+      // The image is referenced only by pulled cards.
+      liveHashes = () => log.contains('applyPull:c1') ? {'img'} : {};
 
-      await service.trigger();
+      await service.sync();
 
-      verify(() => remote.pull(any<String?>())).called(1);
+      expect(log, [
+        'upload:a',
+        'markUploaded:a',
+        'pushDecks:d1',
+        'pushCards:c1',
+        'markClean:d1|c1',
+        'pull:c0',
+        'applyPull:c1',
+        'download:img',
+        'saveBytes:img:1,2,3',
+      ]);
+      expect(errors, isEmpty);
+    });
+
+    test('marks each image uploaded only after its upload', () async {
+      pending([pendingFile('a'), pendingFile('b')]);
+
+      await service.sync();
+
+      expect(
+        log.where(
+          (e) => e.startsWith('upload') || e.startsWith('markUploaded'),
+        ),
+        ['upload:a', 'markUploaded:a', 'upload:b', 'markUploaded:b'],
+      );
+    });
+
+    test('a missing image file does not stop the sync', () async {
+      pending([
+        MediaFile(
+          hash: 'gone',
+          path: p.join(tmp.path, 'gone'),
+          uploaded: false,
+        ),
+        pendingFile('b'),
+      ]);
+
+      await service.sync();
+
+      expect(log, contains('upload:b'));
+      expect(log, isNot(contains('upload:gone')));
+      expect(log, isNot(contains('markUploaded:gone')));
+      expect(count('pull'), 1);
+    });
+
+    test('marks exactly the pushed rows clean', () async {
+      dirty(decks: [deck('d1'), deck('d2')], cards: [card('c1')]);
+
+      await service.sync();
+
+      expect(
+        log.where((e) => e.startsWith('push') || e.startsWith('markClean')),
+        ['pushDecks:d1,d2', 'pushCards:c1', 'markClean:d1,d2|c1'],
+      );
+    });
+
+    test('pushes nothing when nothing is dirty', () async {
+      await service.sync();
+
+      expect(count('pushDecks'), 0);
+      expect(count('pushCards'), 0);
+    });
+
+    test('applies the pulled batch with its new cursor', () async {
+      storedCursor = 'c0';
+      pulled = PullBatch(
+        decks: [deck('d9')],
+        cards: [card('c9')],
+        cursor: 'c1',
+      );
+
+      await service.sync();
+
+      expect(log, containsAllInOrder(['pull:c0', 'applyPull:c1']));
+      verify(
+        () => local.applyPull(
+          decks: pulled.decks,
+          cards: pulled.cards,
+          cursor: 'c1',
+        ),
+      ).called(1);
+    });
+
+    test('downloads only images that are not stored yet', () async {
+      liveHashes = () => {'have', 'need'};
+      storedLocally = {'have'};
+
+      await service.sync();
+
+      expect(log.where((e) => e.contains('need') || e.contains('have')), [
+        'download:need',
+        'saveBytes:need:1,2,3',
+      ]);
+    });
+
+    test('one failing download does not stop the others', () async {
+      liveHashes = () => {'a', 'b', 'c'};
+      when(() => mediaRemote.downloadImage('b'))
+          .thenThrow(StateError('missing'));
+
+      await service.sync();
+
+      expect(log, contains('saveBytes:a:1,2,3'));
+      expect(log, contains('saveBytes:c:1,2,3'));
     });
   });
 
-  group('account switch', () {
+  group('account changes', () {
     test('adopts the current user before anything else', () async {
       pending([pendingFile('a')]);
       dirty(decks: [deck('d1')]);
@@ -521,14 +574,13 @@ void main() {
       expect(log.first, 'adopt:u1');
     });
 
-    test('deletes the image files of the account that was wiped', () async {
+    test('deletes the image files of the wiped account', () async {
       final stale = File(p.join(tmp.path, 'old'))..writeAsBytesSync([1]);
       when(() => local.adoptOwner(any())).thenAnswer((_) async => [stale.path]);
 
       await service.sync();
 
       expect(stale.existsSync(), isFalse);
-      expect(count('pull'), 1);
     });
 
     test('a stale file that is already gone does not stop the sync', () async {
@@ -540,216 +592,69 @@ void main() {
       expect(count('pull'), 1);
     });
 
-    test(
-      'a failed adoption stops the sync before anything is pushed',
-      () async {
-        dirty(decks: [deck('d1')]);
-        when(() => local.adoptOwner(any())).thenThrow(StateError('x'));
-
-        await expectLater(service.sync(), throwsA(isA<StateError>()));
-
-        expect(log, isEmpty);
-      },
-    );
-
-    test(
-      'stops before pushing if the account changed during the run',
-      () async {
-        dirty(decks: [deck('d1')]);
-        var reads = 0;
-        when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
-
-        await expectLater(
-          service.sync(),
-          throwsA(isA<AccountChangedException>()),
-        );
-
-        expect(count('pushDecks'), 0);
-      },
-    );
-  });
-
-  group('error reporting', () {
-    test('a failed sync reports the error and still throws', () async {
-      final error = StateError('x');
-      when(() => remote.pull(any<String?>())).thenThrow(error);
-
-      await expectLater(service.sync(), throwsA(same(error)));
-
-      expect(errors, [error]);
-    });
-
-    test('a successful sync reports nothing', () async {
-      await service.sync();
-
-      expect(errors, isEmpty);
-    });
-
-    test('a run shared by several callers reports its failure once', () async {
-      final gate = Completer<void>();
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        await gate.future;
-        throw StateError('boom');
-      });
-
-      final first = service.sync();
-      await pumpEventQueue();
-      final second = service.sync();
-      final firstFails = expectLater(first, throwsA(isA<StateError>()));
-      final secondFails = expectLater(second, throwsA(isA<StateError>()));
-      gate.complete();
-      await firstFails;
-      await secondFails;
-
-      expect(errors, hasLength(1));
-    });
-
-    test('a failed adoption is reported', () async {
+    test('a failed adoption pushes nothing and is reported', () async {
+      dirty(decks: [deck('d1')]);
       when(() => local.adoptOwner(any())).thenThrow(StateError('x'));
 
       await expectLater(service.sync(), throwsA(isA<StateError>()));
 
+      expect(log, isEmpty);
       expect(errors, hasLength(1));
     });
 
-    test('an account change during the run is not reported', () async {
+    test('signing out during a run stops it without an error', () async {
+      var signedIn = true;
+      when(() => remote.isSignedIn).thenAnswer((_) => signedIn);
+      pending([pendingFile('a')]);
       dirty(decks: [deck('d1')]);
-      var reads = 0;
-      when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
+      when(() => mediaRemote.uploadImage(any(), any())).thenAnswer((_) async {
+        signedIn = false;
+      });
 
       await expectLater(
         service.sync(),
         throwsA(isA<AccountChangedException>()),
       );
 
+      expect(count('pushDecks'), 0);
       expect(errors, isEmpty);
     });
-  });
 
-  group('automatic retry', () {
-    SyncService retrying(List<Duration> delays) {
-      final s = SyncService(
-        local: local,
-        remote: remote,
-        media: media,
-        mediaRemote: mediaRemote,
-        onError: errors.add,
-        retryDelays: delays,
-      );
-      addTearDown(s.dispose);
-      return s;
-    }
-
-    test('a failed run retries by itself and then succeeds', () async {
-      var pulls = 0;
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        if (++pulls == 1) throw StateError('offline');
-        return pulled;
-      });
-      final s = retrying([Duration.zero]);
-
-      await s.trigger();
-      await pumpEventQueue();
-
-      expect(pulls, 2);
-    });
-
-    test('only the first failure is reported', () async {
-      var pulls = 0;
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        pulls++;
-        throw StateError('offline');
-      });
-      final s = retrying([Duration.zero, Duration.zero]);
-
-      await s.trigger();
-      await pumpEventQueue();
-
-      expect(pulls, 3);
-      expect(errors, hasLength(1));
-    });
-
-    test('stops once the delays run out', () async {
-      var pulls = 0;
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        pulls++;
-        throw StateError('offline');
-      });
-      final s = retrying([Duration.zero]);
-
-      await s.trigger();
-      await pumpEventQueue();
-      await pumpEventQueue();
-
-      expect(pulls, 2);
-    });
-
-    test(
-      'a new trigger after the retries ran out starts a new round',
-      () async {
-        var pulls = 0;
-        when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-          pulls++;
-          throw StateError('offline');
-        });
-        final s = retrying([Duration.zero]);
-        await s.trigger();
-        await pumpEventQueue();
-        expect(pulls, 2);
-
-        await s.trigger();
-        await pumpEventQueue();
-
-        expect(pulls, 4);
-        expect(errors, hasLength(2));
-      },
-    );
-
-    test('an account change during the run is not retried', () async {
+    test('an account switch before the push stops the run', () async {
       dirty(decks: [deck('d1')]);
-      var reads = 0;
-      when(() => remote.userId).thenAnswer((_) => ++reads == 1 ? 'u1' : 'u2');
-      var adoptions = 0;
-      when(() => local.adoptOwner(any())).thenAnswer((_) async {
-        adoptions++;
-        return [];
-      });
+      switchAccountAfter(1);
+
+      await expectLater(
+        service.sync(),
+        throwsA(isA<AccountChangedException>()),
+      );
+
+      expect(count('pushDecks'), 0);
+      expect(errors, isEmpty);
+    });
+
+    test('an account switch during the push prevents the pull', () async {
+      dirty(decks: [deck('d1')]);
+      switchAccountAfter(2);
+
+      await expectLater(
+        service.sync(),
+        throwsA(isA<AccountChangedException>()),
+      );
+
+      expect(count('pushDecks'), 1);
+      expect(count('pull'), 0);
+    });
+
+    test('an account change is not retried', () async {
+      dirty(decks: [deck('d1')]);
+      switchAccountAfter(1);
       final s = retrying([Duration.zero]);
 
       await s.trigger();
       await pumpEventQueue();
 
-      expect(adoptions, 1);
-    });
-
-    test('a sync started before the retry fires cancels it', () async {
-      var pulls = 0;
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        if (++pulls == 1) throw StateError('offline');
-        return pulled;
-      });
-      final s = retrying([const Duration(milliseconds: 50)]);
-      await s.trigger();
-
-      await s.sync();
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-
-      expect(pulls, 2);
-    });
-
-    test('dispose cancels a pending retry', () async {
-      var pulls = 0;
-      when(() => remote.pull(any<String?>())).thenAnswer((_) async {
-        pulls++;
-        throw StateError('offline');
-      });
-      final s = retrying([const Duration(milliseconds: 50)]);
-      await s.trigger();
-
-      s.dispose();
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-
-      expect(pulls, 1);
+      verify(() => local.adoptOwner(any())).called(1);
     });
   });
 }

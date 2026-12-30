@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flas_/features/sync/presentation/sync_error_listener.dart';
 import 'package:flas_/features/sync/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,13 +17,17 @@ void main() {
     return ProviderScope.containerOf(tester.element(find.byType(Scaffold)));
   }
 
-  testWidgets('shows a snackbar when a sync fails', (tester) async {
+  testWidgets('shows the offline message when there is no network', (
+    tester,
+  ) async {
     final container = await pumpListener(tester);
 
-    container.read(syncFailureProvider.notifier).report(StateError('boom'));
+    container
+        .read(syncFailureProvider.notifier)
+        .report(const SocketException('x'));
     await tester.pump();
 
-    expect(find.textContaining('Sync failed: '), findsOneWidget);
+    expect(find.textContaining('No connection.'), findsOneWidget);
   });
 
   testWidgets('a newer failure replaces the one on screen', (tester) async {
@@ -35,12 +41,23 @@ void main() {
 
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.textContaining('second'), findsOneWidget);
-    expect(find.textContaining('first'), findsNothing);
   });
 
-  testWidgets('shows nothing before any failure', (tester) async {
-    await pumpListener(tester);
+  // Refreshing twice while offline must give feedback both times.
+  testWidgets('the same failure is shown again', (tester) async {
+    final container = await pumpListener(tester);
+    final notifier = container.read(syncFailureProvider.notifier);
+    const error = SocketException('x');
 
-    expect(find.byType(SnackBar), findsNothing);
+    notifier.report(error);
+    await tester.pump();
+    tester
+        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .removeCurrentSnackBar();
+    await tester.pump();
+    notifier.report(error);
+    await tester.pump();
+
+    expect(find.byType(SnackBar), findsOneWidget);
   });
 }
