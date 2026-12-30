@@ -20,13 +20,6 @@ class SyncService {
     this.retryDelays = _defaultRetryDelays,
   });
 
-  final SyncLocalStore local;
-  final SyncRemote remote;
-  final MediaStore media;
-  final SyncMediaRemote mediaRemote;
-  final void Function(Object error)? onError;
-  final List<Duration> retryDelays;
-
   static const _defaultRetryDelays = [
     Duration(seconds: 5),
     Duration(seconds: 15),
@@ -34,16 +27,39 @@ class SyncService {
     Duration(minutes: 5),
   ];
 
+  final SyncLocalStore local;
+  final SyncRemote remote;
+  final MediaStore media;
+  final SyncMediaRemote mediaRemote;
+  final void Function(Object error)? onError;
+  final List<Duration> retryDelays;
+
   Future<void>? _current;
   bool _queued = false;
+
   Timer? _retryTimer;
   int _failures = 0;
   bool _silent = false;
 
   Future<void> sync() {
+    _silent = false;
+    _failures = 0;
+    return _start();
+  }
+
+  Future<void> trigger() async {
+    try {
+      await sync();
+    } catch (e, st) {
+      _logger.warning('Background sync failed.', e, st);
+    }
+  }
+
+  void dispose() => _retryTimer?.cancel();
+
+  Future<void> _start() {
     _retryTimer?.cancel();
     if (!remote.isSignedIn) return Future.value();
-    if (!_silent) _failures = 0;
 
     final running = _current;
     if (running != null) {
@@ -54,14 +70,6 @@ class SyncService {
     final run = _drain().whenComplete(() => _current = null);
     _current = run;
     return run;
-  }
-
-  Future<void> trigger() async {
-    try {
-      await sync();
-    } catch (e, st) {
-      _logger.warning('Background sync failed.', e, st);
-    }
   }
 
   Future<void> _drain() async {
@@ -83,6 +91,14 @@ class SyncService {
         _scheduleRetry();
       }
       rethrow;
+    }
+  }
+
+  // The token is read per request, so a sign-in during a long run would send
+  // this run's rows with the new account's token.
+  void _ensureSameUser(String userId) {
+    if (!remote.isSignedIn || remote.userId != userId) {
+      throw const AccountChangedException();
     }
   }
 
@@ -140,14 +156,6 @@ class SyncService {
     }
   }
 
-  // The token is read per request, so a sign-in during a long run would send
-  // this run's rows with the new account's token.
-  void _ensureSameUser(String userId) {
-    if (!remote.isSignedIn || remote.userId != userId) {
-      throw const AccountChangedException();
-    }
-  }
-
   void _scheduleRetry() {
     if (_failures >= retryDelays.length) return;
     _retryTimer = Timer(retryDelays[_failures++], _retry);
@@ -155,8 +163,8 @@ class SyncService {
 
   void _retry() {
     _silent = true;
-    trigger().whenComplete(() => _silent = false);
+    _start().catchError((Object e, StackTrace st) {
+      _logger.warning('Retry failed.', e, st);
+    });
   }
-
-  void dispose() => _retryTimer?.cancel();
 }
