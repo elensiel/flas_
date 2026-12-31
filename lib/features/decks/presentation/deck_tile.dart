@@ -13,33 +13,37 @@ class DeckTile extends ConsumerWidget {
 
   final Deck deck;
 
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async =>
-      showAdaptiveDialog(
-        context: context,
-        builder: (dialogContext) => AlertDialog.adaptive(
-          title: const Text('Delete deck?'),
-          content: Text(
-            '"${deck.name}" and its cards will be permanently deleted.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(dialogContext).colorScheme.error,
-              ),
-              onPressed: () {
-                final service = ref.read(deckSaveServiceProvider);
-                Navigator.pop(dialogContext);
-                service.delete(deck.id);
-              },
-              child: const Text('Delete'),
-            ),
-          ],
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    // Read the service before showing the dialog because the widget may be
+    // disposed while the dialog is open (e.g. due to a remote deletion).
+    // This prevents accessing an invalid WidgetRef when the callback executes.
+    final service = ref.read(deckSaveServiceProvider);
+    await showAdaptiveDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog.adaptive(
+        title: const Text('Delete deck?'),
+        content: Text(
+          '"${deck.name}" and its cards will be permanently deleted.',
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              service.delete(deck.id);
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _showActions(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
@@ -51,10 +55,11 @@ class DeckTile extends ConsumerWidget {
           mainAxisSize: .min,
           children: [
             ListTile(
-              leading: Icon(context.icons.playArrow),
+              leading: Icon(sheetContext.icons.playArrow),
               title: const Text('Study'),
               onTap: () {
                 Navigator.pop(sheetContext);
+                if (!context.mounted) return;
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -64,10 +69,11 @@ class DeckTile extends ConsumerWidget {
               },
             ),
             ListTile(
-              leading: Icon(context.icons.edit),
+              leading: Icon(sheetContext.icons.edit),
               title: const Text('Edit'),
               onTap: () {
                 Navigator.pop(sheetContext);
+                if (!context.mounted) return;
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -77,10 +83,11 @@ class DeckTile extends ConsumerWidget {
               },
             ),
             ListTile(
-              leading: Icon(context.icons.delete, color: colors.error),
+              leading: Icon(sheetContext.icons.delete, color: colors.error),
               title: Text('Delete', style: TextStyle(color: colors.error)),
               onTap: () {
                 Navigator.pop(sheetContext);
+                if (!context.mounted) return;
                 _confirmDelete(context, ref);
               },
             ),
