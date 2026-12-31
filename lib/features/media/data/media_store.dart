@@ -19,12 +19,7 @@ class MediaStore {
   Future<String> save(File source) async {
     final bytes = await source.readAsBytes();
     final hash = sha256.convert(bytes).toString();
-    final dir = Directory(
-      p.join((await getApplicationDocumentsDirectory()).path, 'media'),
-    );
-    await dir.create(recursive: true);
-    final dest = File(p.join(dir.path, hash));
-    if (!await dest.exists()) await dest.writeAsBytes(bytes);
+    final dest = await _write(hash, bytes);
 
     await db
         .into(db.mediaFiles)
@@ -51,12 +46,7 @@ class MediaStore {
       );
 
   Future<void> saveBytes(String hash, List<int> bytes) async {
-    final dir = Directory(
-      p.join((await getApplicationDocumentsDirectory()).path, 'media'),
-    );
-    await dir.create(recursive: true);
-    final dest = File(p.join(dir.path, hash));
-    await dest.writeAsBytes(bytes);
+    final dest = await _write(hash, bytes);
     await db
         .into(db.mediaFiles)
         .insert(
@@ -67,5 +57,16 @@ class MediaStore {
           ),
           mode: .insertOrIgnore,
         );
+  }
+
+  Future<File> _write(String hash, List<int> bytes) async {
+    final dir = Directory(
+      p.join((await getApplicationDocumentsDirectory()).path, 'media'),
+    );
+    await dir.create(recursive: true);
+    final dest = File(p.join(dir.path, hash));
+    final tmp = File('${dest.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    return tmp.rename(dest.path);
   }
 }
