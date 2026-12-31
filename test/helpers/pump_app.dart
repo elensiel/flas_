@@ -3,7 +3,9 @@ import 'package:drift/native.dart';
 import 'package:flas_/core/database/database.dart';
 import 'package:flas_/core/database/provider.dart';
 import 'package:flas_/core/theme/app_theme.dart';
-import 'package:flas_/core/theme/icons.dart';
+import 'package:flas_/core/theme/motion.dart';
+import 'package:flas_/features/appearance/domain/appearance_settings.dart';
+import 'package:flas_/features/appearance/providers.dart';
 import 'package:flas_/features/sync/application/sync_service.dart';
 import 'package:flas_/features/sync/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 const pumpAppRootKey = Key('pumpApp.root');
 
+// Stands in for an offline device: nothing is ever sent or received.
 class FakeSyncService implements SyncService {
   int triggers = 0;
 
@@ -38,6 +41,7 @@ Future<void> pumpApp(
   Widget home, {
   AppDatabase? db,
   SyncService? sync,
+  AppearanceSettings appearance = const AppearanceSettings(),
   List<Override> overrides = const [],
   bool asPushedRoute = false,
   Size? surfaceSize,
@@ -51,13 +55,15 @@ Future<void> pumpApp(
     ProviderScope(
       overrides: [
         syncServiceProvider.overrideWithValue(sync ?? FakeSyncService()),
+        initialAppearanceProvider.overrideWithValue(appearance),
         if (db != null) dbProvider.overrideWithValue(db),
         ...overrides,
       ],
       child: MaterialApp(
         theme: AppTheme.build(
           brightness: Brightness.light,
-          icons: AppIcons.rounded,
+          icons: appearance.iconSet.icons,
+          motion: AppMotion(scale: appearance.motion.scale),
         ),
         home: asPushedRoute ? _PushedHome(child: home) : home,
       ),

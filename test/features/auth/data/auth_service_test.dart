@@ -156,6 +156,22 @@ void main() {
         );
       },
     );
+
+    test('does not pass while offline', () async {
+      final user = userWith(email: 'me@x.com');
+      when(() => auth.currentUser).thenReturn(user);
+      when(
+        () => auth.signInWithPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenThrow(AuthRetryableFetchException(message: 'offline'));
+
+      await expectLater(
+        service.verifyPassword('secret'),
+        throwsA(isA<AuthRetryableFetchException>()),
+      );
+    });
   });
 
   group('changeEmail', () {
@@ -219,6 +235,22 @@ void main() {
       when(() => auth.currentSession).thenReturn(MockSession());
 
       await expectLater(service.signOut(), throwsA(isA<AuthException>()));
+    });
+
+    test('does not pass while offline', () async {
+      final user = userWith(email: 'me@x.com');
+      when(() => auth.currentUser).thenReturn(user);
+      when(
+        () => auth.signInWithPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenThrow(AuthRetryableFetchException(message: 'offline'));
+
+      await expectLater(
+        service.verifyPassword('secret'),
+        throwsA(isA<AuthRetryableFetchException>()),
+      );
     });
   });
 }

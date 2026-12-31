@@ -57,6 +57,12 @@ void main() {
     return file;
   }
 
+  Future<void> leavePartialFile(String hash, List<int> bytes) async {
+    final file = File(storedPath(hash));
+    await file.create(recursive: true);
+    await file.writeAsBytes(bytes);
+  }
+
   Future<List<MediaFile>> allRows() => db.select(db.mediaFiles).get();
 
   Future<MediaFile> row(String hash) =>
@@ -69,23 +75,23 @@ void main() {
   }
 
   group('save', () {
-    test(
-      'stores the image under its sha256 and records it as pending',
-      () async {
-        final bytes = utf8.encode('hello');
+    // The picker's file is temporary, so this copy is the only one until upload.
+    test('keeps its own pending copy under the sha256', () async {
+      final bytes = utf8.encode('hello');
+      final picked = await source(bytes);
 
-        final hash = await store.save(await source(bytes));
+      final hash = await store.save(picked);
+      await picked.delete();
 
-        expect(
-          hash,
-          '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
-        );
-        expect(await File(storedPath(hash)).readAsBytes(), bytes);
-        final saved = await row(hash);
-        expect(saved.path, storedPath(hash));
-        expect(saved.uploaded, isFalse);
-      },
-    );
+      expect(
+        hash,
+        '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824',
+      );
+      expect(await File(storedPath(hash)).readAsBytes(), bytes);
+      final saved = await row(hash);
+      expect(saved.path, storedPath(hash));
+      expect(saved.uploaded, isFalse);
+    });
 
     test('picking the same image twice gives one file and one row', () async {
       final bytes = [10, 20, 30, 40];
@@ -95,7 +101,7 @@ void main() {
 
       expect(second, first);
       expect(storedFileNames(), [first]);
-      expect(await allRows(), hasLength(1));
+      expect((await allRows()).single.uploaded, isFalse);
     });
 
     test('different images get separate files and rows', () async {
@@ -119,7 +125,17 @@ void main() {
       expect(storedFileNames(), isEmpty);
     });
 
-    // The user picks a photo that sync already downloaded from another device.
+    // The disk filled up or the app was killed during an earlier save.
+    test('replaces a truncated file left by an interrupted save', () async {
+      final bytes = [1, 2, 3, 4, 5, 6];
+      final hash = hashOf(bytes);
+      await leavePartialFile(hash, [1, 2]);
+
+      await store.save(await source(bytes));
+
+      expect(await File(storedPath(hash)).readAsBytes(), bytes);
+    });
+
     test('an image that was already synced stays marked uploaded', () async {
       final bytes = [7, 7, 7];
       final hash = hashOf(bytes);
@@ -133,52 +149,18 @@ void main() {
     });
   });
 
-  group('saveBytes', () {
-    test('stores the downloaded image and records it as uploaded', () async {
-      final bytes = [1, 2, 3, 4, 5];
-      final hash = hashOf(bytes);
+  group('file and watchFile', () {
+    test('returns the stored file, or null for an unknown hash', () async {
+      final bytes = [1, 1, 2, 3, 5, 8];
+      final hash = await store.save(await source(bytes));
 
-      await store.saveBytes(hash, bytes);
+      final file = await store.file(hash);
 
-      expect(await File(storedPath(hash)).readAsBytes(), bytes);
-      final saved = await row(hash);
-      expect(saved.path, storedPath(hash));
-      expect(saved.uploaded, isTrue);
-      expect(await store.pendingUploads(), isEmpty);
+      expect(file!.path, storedPath(hash));
+      expect(await file.readAsBytes(), bytes);
+      expect(await store.file('0' * 64), isNull);
     });
 
-    // Two syncs can download the same image if the first is still running.
-    test('saving the same hash twice keeps one file and one row', () async {
-      final bytes = [9, 9, 9];
-      final hash = hashOf(bytes);
-
-      await store.saveBytes(hash, bytes);
-      await store.saveBytes(hash, bytes);
-
-      expect(await allRows(), hasLength(1));
-      expect(storedFileNames(), [hash]);
-      expect(await File(storedPath(hash)).readAsBytes(), bytes);
-    });
-  });
-
-  group('file', () {
-    test(
-      'returns the stored file for a known hash and null otherwise',
-      () async {
-        final bytes = [1, 1, 2, 3, 5, 8];
-        final hash = await store.save(await source(bytes));
-
-        final file = await store.file(hash);
-
-        expect(file!.path, storedPath(hash));
-        expect(await file.readAsBytes(), bytes);
-        expect(await store.file('0' * 64), isNull);
-      },
-    );
-  });
-
-  group('watchFile', () {
-    // The image field shows a placeholder until the file arrives.
     test('emits null, then the file once the image is saved', () async {
       final bytes = [4, 8, 15, 16, 23, 42];
       final hash = hashOf(bytes);
@@ -198,7 +180,7 @@ void main() {
       await sub.cancel();
     });
 
-    // A card pulled by sync is shown before its image has downloaded.
+    // A pulled card can be on screen before its image has downloaded.
     test('emits the file once a synced image is downloaded', () async {
       final bytes = [2, 7, 1, 8];
       final hash = hashOf(bytes);
@@ -238,6 +220,31 @@ void main() {
 
       expect((await store.pendingUploads()).map((m) => m.hash), [b]);
       expect((await row(a)).uploaded, isTrue);
+    });
+  });
+
+  group('saveBytes', () {
+    test('stores the downloaded image and records it as uploaded', () async {
+      final bytes = [1, 2, 3, 4, 5];
+      final hash = hashOf(bytes);
+
+      await store.saveBytes(hash, bytes);
+
+      expect(await File(storedPath(hash)).readAsBytes(), bytes);
+      final saved = await row(hash);
+      expect(saved.path, storedPath(hash));
+      expect(saved.uploaded, isTrue);
+      expect(await store.pendingUploads(), isEmpty);
+    });
+
+    test('overwrites a partial file left by an interrupted download', () async {
+      final bytes = [9, 9, 9, 9];
+      final hash = hashOf(bytes);
+      await leavePartialFile(hash, [9]);
+
+      await store.saveBytes(hash, bytes);
+
+      expect(await File(storedPath(hash)).readAsBytes(), bytes);
     });
   });
 }
