@@ -22,7 +22,7 @@ class _StudySessionPageState extends ConsumerState<StudySessionPage> {
   int _cardIndex = 0;
 
   void _move(int delta, int length) {
-    final next = _cardIndex + delta;
+    final next = _cardIndex.clamp(0, length - 1) + delta;
     if (next >= 0 && next < length) setState(() => _cardIndex = next);
   }
 
