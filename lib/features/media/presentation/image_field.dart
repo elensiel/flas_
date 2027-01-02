@@ -4,8 +4,11 @@ import 'package:flas_/core/theme/theme_context.dart';
 import 'package:flas_/features/media/presentation/image_context_menu.dart';
 import 'package:flas_/features/media/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+final _logger = Logger('ImageField');
 
 class ImageField extends ConsumerWidget {
   const ImageField({
@@ -19,16 +22,27 @@ class ImageField extends ConsumerWidget {
   final Object heroTag;
   final ValueChanged<String?> onChanged;
 
-  Future<void> _pickFrom(WidgetRef ref, ImageSource source) async {
-    final picked = await ImagePicker().pickImage(
-      source: source,
-      imageQuality: 85,
-      requestFullMetadata: false,
-    );
-    if (picked == null) return;
+  Future<void> _pickFrom(
+    BuildContext context,
+    WidgetRef ref,
+    ImageSource source,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (picked == null) return;
 
-    final hash = await ref.read(mediaStoreProvider).save(File(picked.path));
-    onChanged(hash);
+      onChanged(await ref.read(mediaStoreProvider).save(File(picked.path)));
+    } catch (e, st) {
+      _logger.warning('Could not add image.', e, st);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not add the image.')),
+      );
+    }
   }
 
   Future<void> _addImage(BuildContext context, WidgetRef ref) async {
@@ -53,7 +67,7 @@ class ImageField extends ConsumerWidget {
       ),
     );
     if (source == null || !context.mounted) return;
-    await _pickFrom(ref, source);
+    await _pickFrom(context, ref, source);
   }
 
   Future<void> _openOverlay(
@@ -74,9 +88,9 @@ class ImageField extends ConsumerWidget {
       case .remove:
         onChanged(null);
       case .library:
-        await _pickFrom(ref, .gallery);
+        await _pickFrom(context, ref, .gallery);
       case .camera:
-        await _pickFrom(ref, .camera);
+        await _pickFrom(context, ref, .camera);
     }
   }
 
