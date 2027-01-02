@@ -33,11 +33,13 @@ class ImageContextMenu extends StatelessWidget {
                 crossAxisAlignment: .stretch,
                 spacing: AppSpacing.large,
                 children: [
-                  Hero(
-                    tag: heroTag,
-                    child: ClipRRect(
-                      borderRadius: .circular(AppRadius.medium),
-                      child: Image.file(file, fit: .cover),
+                  Flexible(
+                    child: Hero(
+                      tag: heroTag,
+                      child: ClipRRect(
+                        borderRadius: .circular(AppRadius.medium),
+                        child: Image.file(file, fit: .cover),
+                      ),
                     ),
                   ),
                   _ActionsMenu(),
