@@ -130,11 +130,13 @@ void main() {
       final id = await _seed(tester, db, 'Old name');
       await _open(tester, db);
 
-      await tester.runReal(() async {
-        final repo = DeckRepository(db: db);
-        await repo.updateDeck(id, 'New name', null);
-        await repo.createDeck('From another device', null);
-      });
+      await tester.runReal(
+        () => db.transaction(() async {
+          final repo = DeckRepository(db: db);
+          await repo.updateDeck(id, 'New name', null);
+          await repo.createDeck('From another device', null);
+        }),
+      );
       await _finish(tester);
 
       expect(find.text('New name'), findsOneWidget);
