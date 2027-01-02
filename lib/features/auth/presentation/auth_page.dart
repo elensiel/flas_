@@ -3,6 +3,7 @@ import 'package:flas_/core/validators.dart';
 import 'package:flas_/core/widgets/password_field.dart';
 import 'package:flas_/features/auth/data/auth_notifier.dart';
 import 'package:flas_/features/auth/data/auth_service.dart';
+import 'package:flas_/features/auth/presentation/auth_errors.dart';
 import 'package:flas_/features/auth/presentation/password_rules.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,7 +57,13 @@ class _AuthPageState extends ConsumerState<AuthPage> {
         );
       }
     } on AuthException catch (e) {
-      if (mounted) setState(() => _errorMessage = e.message);
+      if (mounted) {
+        setState(
+          () => _errorMessage = e.code == 'invalid_credentials'
+              ? e.message
+              : authMessage(e),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
